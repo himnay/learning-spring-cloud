@@ -1,6 +1,7 @@
 # <span style="color:hsl(201,80%,58%)">user-service</span>
 
-## <span style="color:hsl(151,80%,58%)">Table of contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(151,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 🧩 [Overview](#overview)
 2. 🚀 [Run and credentials](#run-and-credentials)
@@ -33,7 +34,8 @@ whole picture (Eureka, gateway, Spring Boot Admin, run order).
 
 <a id="overview"></a>
 
-## <span style="color:hsl(288,80%,58%)">1. 🧩 Overview</span>
+<a id="1--overview"></a>
+## <span style="color:hsl(288,80%,58%)">1. 🧩 <a name="h-01-overview"><img src="images/icons/heading/README/01-overview.svg" height="36" align="middle" alt="Overview"></a></span>
 
 - ***Role:*** a plain Spring MVC microservice that registers with Eureka as `USER-SERVICE` and serves users from its own
   Postgres (Flyway-seeded, see [docker-compose.yaml](docker-compose.yaml) on host port 5434).
@@ -86,7 +88,8 @@ whole picture (Eureka, gateway, Spring Boot Admin, run order).
 
 <a id="run-and-credentials"></a>
 
-## <span style="color:hsl(66,80%,50%)">2. 🚀 Run and credentials</span>
+<a id="2--run-and-credentials"></a>
+## <span style="color:hsl(66,80%,50%)">2. 🚀 <a name="h-02-run-and-credentials"><img src="images/icons/heading/README/02-run-and-credentials.svg" height="36" align="middle" alt="Run and credentials"></a></span>
 
 - ***Start `eureka-server` first*** (root [run order](../README.md#run-order)), then:
 
@@ -139,7 +142,8 @@ mvn -pl user-service spring-boot:run -Dspring-boot.run.arguments=--server.port=8
 
 <a id="eureka-registration"></a>
 
-## <span style="color:hsl(25,80%,58%)">3. 🔎 Eureka registration</span>
+<a id="3--eureka-registration"></a>
+## <span style="color:hsl(25,80%,58%)">3. 🔎 <a name="h-03-eureka-registration"><img src="images/icons/heading/README/03-eureka-registration.svg" height="36" align="middle" alt="Eureka registration"></a></span>
 
 ```yaml
 eureka:
@@ -173,7 +177,8 @@ eureka:
 
 <a id="security"></a>
 
-## <span style="color:hsl(339,80%,58%)">4. 🔐 Security</span>
+<a id="4--security"></a>
+## <span style="color:hsl(339,80%,58%)">4. 🔐 <a name="h-04-security"><img src="images/icons/heading/README/04-security.svg" height="36" align="middle" alt="Security"></a></span>
 
 Defined in [SecurityConfig.java](src/main/java/com/learning/discovery/user/config/SecurityConfig.java) as a single
 `SecurityFilterChain` bean:
@@ -223,7 +228,8 @@ sequenceDiagram
 
 <a id="actuator-endpoints"></a>
 
-## <span style="color:hsl(116,80%,58%)">5. 📊 Actuator endpoints and Spring Boot Admin views</span>
+<a id="5--actuator-endpoints-and-spring-boot-admin-views"></a>
+## <span style="color:hsl(116,80%,58%)">5. 📊 <a name="h-05-actuator-endpoints-and-spring-boot-admin-views"><img src="images/icons/heading/README/05-actuator-endpoints-and-spring-boot-admin-views.svg" height="36" align="middle" alt="Actuator endpoints and Spring Boot Admin views"></a></span>
 
 - ***Exposure:*** `management.endpoints.web.exposure.include` lists every endpoint below explicitly; all except
   `health`/`info` need Basic auth.
@@ -272,7 +278,8 @@ curl -u admin:admin -X POST https://localhost:8081/actuator/loggers/com.learning
 
 <a id="quartz-logging-config"></a>
 
-## <span style="color:hsl(254,80%,58%)">6. ⏱️ Quartz demo job, file logging, application.yml</span>
+<a id="6--quartz-demo-job-file-logging-applicationyml"></a>
+## <span style="color:hsl(254,80%,58%)">6. ⏱️ <a name="h-06-quartz-demo-job-file-logging-application-yml"><img src="images/icons/heading/README/06-quartz-demo-job-file-logging-application-yml.svg" height="36" align="middle" alt="Quartz demo job, file logging, application.yml"></a></span>
 
 ### Quartz heartbeat job
 
@@ -340,7 +347,8 @@ management:
 
 <a id="tests"></a>
 
-## <span style="color:hsl(31,80%,58%)">7. 🧪 Tests</span>
+<a id="7--tests"></a>
+## <span style="color:hsl(31,80%,58%)">7. 🧪 <a name="h-07-tests"><img src="images/icons/heading/README/07-tests.svg" height="36" align="middle" alt="Tests"></a></span>
 
 - Both test classes run with profile `test` → [application-test.yml](src/test/resources/application-test.yml) sets ***
   `eureka.client.enabled: false`***, so no Eureka server is needed.
@@ -382,7 +390,8 @@ mvn -pl user-service verify   # UserControllerTest + UserServiceApplicationIT (*
 
 <a id="gotchas"></a>
 
-## <span style="color:hsl(169,80%,58%)">8. ⚠️ Gotchas</span>
+<a id="8--gotchas"></a>
+## <span style="color:hsl(169,80%,58%)">8. ⚠️ <a name="h-08-gotchas"><img src="images/icons/heading/README/08-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
 
 - ***Credentials must match across modules*** — they are used for the API, the Eureka `defaultZone` and the SBA
   metadata; change `ACTUATOR_USER`/`ACTUATOR_PASSWORD` everywhere or registration fails with 401.
@@ -402,7 +411,8 @@ mvn -pl user-service verify   # UserControllerTest + UserServiceApplicationIT (*
 
 <a id="qa"></a>
 
-## <span style="color:hsl(306,80%,58%)">9. ❓ Q&A</span>
+<a id="9--qa"></a>
+## <span style="color:hsl(306,80%,58%)">9. ❓ <a name="h-09-q-a"><img src="images/icons/heading/README/09-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-sba-call-options"></a>
 

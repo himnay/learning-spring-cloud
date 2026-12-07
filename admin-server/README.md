@@ -1,6 +1,7 @@
 # <span style="color:hsl(201,80%,58%)">admin-server</span>
 
-## <span style="color:hsl(151,80%,58%)">Table of contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(151,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 🧩 [Overview](#overview)
 2. 🚀 [Run and log in](#run-and-login)
@@ -53,7 +54,8 @@ overview: [../README.md](../README.md).
 
 <a id="overview"></a>
 
-## <span style="color:hsl(288,80%,58%)">1. 🧩 Overview</span>
+<a id="1--overview"></a>
+## <span style="color:hsl(288,80%,58%)">1. 🧩 <a name="h-01-overview"><img src="images/icons/heading/README/01-overview.svg" height="36" align="middle" alt="Overview"></a></span>
 
 - ***Role: a separate observer, not in the request path.*** It shows health,
   metrics, logs, environment, beans and so on for every instance registered in
@@ -99,7 +101,8 @@ Dependencies in [pom.xml](pom.xml):
 
 <a id="run-and-login"></a>
 
-## <span style="color:hsl(66,80%,50%)">2. 🚀 Run and log in</span>
+<a id="2--run-and-log-in"></a>
+## <span style="color:hsl(66,80%,50%)">2. 🚀 <a name="h-02-run-and-log-in"><img src="images/icons/heading/README/02-run-and-log-in.svg" height="36" align="middle" alt="Run and log in"></a></span>
 
 - ***Generate the TLS stores once*** (`./certs/generate-certs.sh`, root [§9](../README.md#https)) — the registry
   and order/product serve HTTPS only.
@@ -131,7 +134,8 @@ ACTUATOR_USER=ops ACTUATOR_PASSWORD='s3cret' mvn -pl admin-server spring-boot:ru
 
 <a id="security"></a>
 
-## <span style="color:hsl(31,80%,58%)">3. 🔐 Security in detail</span>
+<a id="3--security-in-detail"></a>
+## <span style="color:hsl(31,80%,58%)">3. 🔐 <a name="h-03-security-in-detail"><img src="images/icons/heading/README/03-security-in-detail.svg" height="36" align="middle" alt="Security in detail"></a></span>
 
 Everything lives in [SecurityConfig.java](src/main/java/com/learning/discovery/admin/config/SecurityConfig.java).
 It is SBA's documented "secure the server" setup, rewritten for WebFlux.
@@ -246,7 +250,8 @@ sequenceDiagram
 
 <a id="login-options"></a>
 
-## <span style="color:hsl(84,80%,58%)">4. 🔑 Types of supported security</span>
+<a id="4--types-of-supported-security"></a>
+## <span style="color:hsl(84,80%,58%)">4. 🔑 <a name="h-04-types-of-supported-security"><img src="images/icons/heading/README/04-types-of-supported-security.svg" height="36" align="middle" alt="Types of supported security"></a></span>
 
 How *people* log into the dashboard. All of them must be the reactive variant,
 because this is WebFlux.
@@ -278,7 +283,8 @@ How *SBA* authenticates to each service:
 
 <a id="https"></a>
 
-## <span style="color:hsl(45,80%,55%)">5. 🔒 HTTPS and mutual TLS to the registry and the services</span>
+<a id="5--https-and-mutual-tls-to-the-registry-and-the-services"></a>
+## <span style="color:hsl(45,80%,55%)">5. 🔒 <a name="h-05-https-and-mutual-tls-to-the-registry-and-the-services"><img src="images/icons/heading/README/05-https-and-mutual-tls-to-the-registry-and-the-services.svg" height="36" align="middle" alt="HTTPS and mutual TLS to the registry and the services"></a></span>
 
 admin-server serves its UI and API over HTTPS (`:8084`, bundle `service-identity` via `app.tls.server-bundle`),
 registers in Eureka as `https://127.0.0.1:8084`, and both of its outbound paths are mutual TLS: they present its own
@@ -320,7 +326,8 @@ certificate, `CN=admin-server,OU=learning-spring-cloud`, which every service all
 
 <a id="actuator-endpoints"></a>
 
-## <span style="color:hsl(201,80%,58%)">6. 📡 Actuator endpoints exposed</span>
+<a id="6--actuator-endpoints-exposed"></a>
+## <span style="color:hsl(201,80%,58%)">6. 📡 <a name="h-06-actuator-endpoints-exposed"><img src="images/icons/heading/README/06-actuator-endpoints-exposed.svg" height="36" align="middle" alt="Actuator endpoints exposed"></a></span>
 
 admin-server's own actuator endpoints. SBA shows them for the `ADMIN-SERVER`
 instance, just as it does for the other services. All of them except
@@ -375,7 +382,8 @@ instance, just as it does for the other services. All of them except
 
 <a id="quartz"></a>
 
-## <span style="color:hsl(13,80%,58%)">7. ⏱️ Quartz demo job</span>
+<a id="7--quartz-demo-job"></a>
+## <span style="color:hsl(13,80%,58%)">7. ⏱️ <a name="h-07-quartz-demo-job"><img src="images/icons/heading/README/07-quartz-demo-job.svg" height="36" align="middle" alt="Quartz demo job"></a></span>
 
 - [QuartzConfig.java](src/main/java/com/learning/discovery/admin/job/QuartzConfig.java)
   declares a durable `JobDetail` `demo.heartbeatJob` and a `SimpleTrigger`
@@ -400,7 +408,8 @@ Trigger heartbeatTrigger(JobDetail heartbeatJobDetail) {
 
 <a id="logging"></a>
 
-## <span style="color:hsl(229,80%,58%)">8. 📝 Logging to file</span>
+<a id="8--logging-to-file"></a>
+## <span style="color:hsl(229,80%,58%)">8. 📝 <a name="h-08-logging-to-file"><img src="images/icons/heading/README/08-logging-to-file.svg" height="36" align="middle" alt="Logging to file"></a></span>
 
 - `logging.file.name: logs/${spring.application.name}.log` → `logs/admin-server.log`,
   relative to the working directory. Running from the module directory puts it
@@ -413,7 +422,8 @@ Trigger heartbeatTrigger(JobDetail heartbeatJobDetail) {
 
 <a id="configuration"></a>
 
-## <span style="color:hsl(271,80%,58%)">9. ⚙️ Configuration reference</span>
+<a id="9--configuration-reference"></a>
+## <span style="color:hsl(271,80%,58%)">9. ⚙️ <a name="h-09-configuration-reference"><img src="images/icons/heading/README/09-configuration-reference.svg" height="36" align="middle" alt="Configuration reference"></a></span>
 
 [application.yml](src/main/resources/application.yml), annotated:
 
@@ -483,7 +493,8 @@ management:
 
 <a id="polling"></a>
 
-## <span style="color:hsl(186,80%,50%)">10. 🔄 Polling frequency</span>
+<a id="10--polling-frequency"></a>
+## <span style="color:hsl(186,80%,50%)">10. 🔄 <a name="h-10-polling-frequency"><img src="images/icons/heading/README/10-polling-frequency.svg" height="36" align="middle" alt="Polling frequency"></a></span>
 
 - ***Yes, it's configurable, but three separate loops refresh what you see***, each with its own setting. Property
   names and defaults come from the SBA 4.1.3 jar metadata (as of 2026). This module overrides none of them; see
@@ -568,7 +579,8 @@ spring:
 
 <a id="sba-internals"></a>
 
-## <span style="color:hsl(270,70%,62%)">11. 🔬 Internals: Spring Boot Admin 4.1 server and UI</span>
+<a id="11--internals-spring-boot-admin-41-server-and-ui"></a>
+## <span style="color:hsl(270,70%,62%)">11. 🔬 <a name="h-11-internals-spring-boot-admin-4-1-server-and-ui"><img src="images/icons/heading/README/11-internals-spring-boot-admin-4-1-server-and-ui.svg" height="36" align="middle" alt="Internals: Spring Boot Admin 4.1 server and UI"></a></span>
 
 Read from the `spring-boot-admin-server` and `spring-boot-admin-server-cloud` 4.1.3 sources. Three ideas carry the
 whole design: ***discovery turns registry entries into `Registration`s***, the ***instance is an event-sourced
@@ -848,7 +860,8 @@ bundles (`assets/sba-*.js`, `*.css`) plus source maps, so no Node.js is needed t
 
 <a id="ui-customization"></a>
 
-## <span style="color:hsl(320,70%,60%)">12. 🎨 Customizing and extending the SBA UI</span>
+<a id="12--customizing-and-extending-the-sba-ui"></a>
+## <span style="color:hsl(320,70%,60%)">12. 🎨 <a name="h-12-customizing-and-extending-the-sba-ui"><img src="images/icons/heading/README/12-customizing-and-extending-the-sba-ui.svg" height="36" align="middle" alt="Customizing and extending the SBA UI"></a></span>
 
 The SBA 4.1 UI is a Vue 3 single-page app inside `spring-boot-admin-server-ui`. You don't fork it — there are four
 levels, from no code to full replacement, all checked against the 4.1.3 jar (`AdminServerUiProperties`,
@@ -1184,7 +1197,8 @@ contract above was read from the 4.1.3 bundle.
 
 <a id="tests"></a>
 
-## <span style="color:hsl(311,80%,58%)">13. 🧪 Tests</span>
+<a id="13--tests"></a>
+## <span style="color:hsl(311,80%,58%)">13. 🧪 <a name="h-13-tests"><img src="images/icons/heading/README/13-tests.svg" height="36" align="middle" alt="Tests"></a></span>
 
 [AdminServerApplicationIT.java](src/test/java/com/learning/discovery/admin/AdminServerApplicationIT.java):
 `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `@AutoConfigureWebTestClient`
@@ -1214,7 +1228,8 @@ mvn -pl admin-server verify -Dit.test=AdminServerApplicationIT
 
 <a id="gotchas"></a>
 
-## <span style="color:hsl(46,80%,58%)">14. 🛠️ Gotchas and troubleshooting</span>
+<a id="14--gotchas-and-troubleshooting"></a>
+## <span style="color:hsl(46,80%,58%)">14. 🛠️ <a name="h-14-gotchas-and-troubleshooting"><img src="images/icons/heading/README/14-gotchas-and-troubleshooting.svg" height="36" align="middle" alt="Gotchas and troubleshooting"></a></span>
 
 | Symptom                                               | Likely cause                                                                      | Fix                                                                                                                                                                                      |
 |-------------------------------------------------------|-----------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -1231,7 +1246,8 @@ mvn -pl admin-server verify -Dit.test=AdminServerApplicationIT
 
 <a id="qa"></a>
 
-## <span style="color:hsl(0,80%,58%)">15. ❓ Q&A</span>
+<a id="15--qa"></a>
+## <span style="color:hsl(0,80%,58%)">15. ❓ <a name="h-15-q-a"><img src="images/icons/heading/README/15-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-sba-poll-or-push"></a>
 

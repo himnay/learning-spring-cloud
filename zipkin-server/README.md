@@ -1,6 +1,7 @@
 # <span style="color:hsl(13,80%,58%)">zipkin-server</span>
 
-## <span style="color:hsl(151,80%,58%)">Table of contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(151,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 🔭 [How spans get here](#how-spans-get-here)
 2. 📦 [Why this module has no parent and runs Boot 3.5](#no-parent-boot-35)
@@ -21,7 +22,8 @@ can export straight to it. No Docker. See the root [../README.md](../README.md) 
 
 <a id="how-spans-get-here"></a>
 
-## <span style="color:hsl(151,80%,58%)">How spans get here</span>
+<a id="how-spans-get-here"></a>
+## <span style="color:hsl(151,80%,58%)"><a name="h-00-how-spans-get-here"><img src="images/icons/heading/README/00-how-spans-get-here.svg" height="36" align="middle" alt="How spans get here"></a></span>
 
 ```mermaid
 flowchart LR
@@ -51,7 +53,8 @@ flowchart LR
 
 <a id="no-parent-boot-35"></a>
 
-## <span style="color:hsl(288,80%,58%)">Why this module has no parent and runs Boot 3.5</span>
+<a id="why-this-module-has-no-parent-and-runs-boot-35"></a>
+## <span style="color:hsl(288,80%,58%)"><a name="h-00-why-this-module-has-no-parent-and-runs-boot-3-5"><img src="images/icons/heading/README/00-why-this-module-has-no-parent-and-runs-boot-3-5.svg" height="36" align="middle" alt="Why this module has no parent and runs Boot 3.5"></a></span>
 
 | Fact                                                                                                                                                                                                      | Consequence                                                                                                                                                      |
 |-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -65,7 +68,8 @@ in the root `<modules>`, so `mvn verify` builds and tests it.
 
 <a id="configuration"></a>
 
-## <span style="color:hsl(66,80%,50%)">Configuration</span>
+<a id="configuration"></a>
+## <span style="color:hsl(66,80%,50%)"><a name="h-00-configuration"><img src="images/icons/heading/README/00-configuration.svg" height="36" align="middle" alt="Configuration"></a></span>
 
 Zipkin disables Boot auto-configuration and reads `zipkin-server*.yml` (`spring.config.name=zipkin-server`):
 
@@ -78,7 +82,8 @@ Zipkin disables Boot auto-configuration and reads `zipkin-server*.yml` (`spring.
 
 <a id="run"></a>
 
-## <span style="color:hsl(256,80%,58%)">Run</span>
+<a id="run"></a>
+## <span style="color:hsl(256,80%,58%)"><a name="h-00-run"><img src="images/icons/heading/README/00-run.svg" height="36" align="middle" alt="Run"></a></span>
 
 ```bash
 mvn -pl zipkin-server spring-boot:run      # or: java -jar zipkin-server/target/zipkin-server-0.0.1-SNAPSHOT.jar
@@ -97,7 +102,8 @@ Expected trace (***Run Query*** in the UI): `gateway-service` server + client sp
 
 <a id="tests"></a>
 
-## <span style="color:hsl(171,80%,58%)">Tests</span>
+<a id="tests"></a>
+## <span style="color:hsl(171,80%,58%)"><a name="h-00-tests"><img src="images/icons/heading/README/00-tests.svg" height="36" align="middle" alt="Tests"></a></span>
 
 [ZipkinServerApplicationIT](src/test/java/com/learning/discovery/zipkin/ZipkinServerApplicationIT.java) boots
 the server the way `main()` does (`QUERY_PORT=0`, Eureka off), posts an OTLP protobuf span to `/v1/traces`
@@ -105,7 +111,8 @@ and reads it back from `/api/v2/trace/{id}` in Zipkin format; also checks `/heal
 
 <a id="gotchas"></a>
 
-## <span style="color:hsl(220,80%,62%)">Gotchas</span>
+<a id="gotchas"></a>
+## <span style="color:hsl(220,80%,62%)"><a name="h-00-gotchas"><img src="images/icons/heading/README/00-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
 
 | Symptom                                                         | Cause                                                                                    | Fix                                                                                                     |
 |-----------------------------------------------------------------|------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
@@ -117,7 +124,8 @@ and reads it back from `/api/v2/trace/{id}` in Zipkin format; also checks `/heal
 
 <a id="qa"></a>
 
-## <span style="color:hsl(339,80%,58%)">❓ Q&A</span>
+<a id="-qa"></a>
+## <span style="color:hsl(339,80%,58%)">❓ <a name="h-00-q-a"><img src="images/icons/heading/README/00-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-sampling-memory-capacity"></a>
 

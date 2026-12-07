@@ -1,6 +1,7 @@
 # load-tests
 
-## <span style="color:hsl(151,80%,58%)">Table of contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(151,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 📥 [Install k6 (once)](#install-k6)
 2. 🚀 [Run](#run)
@@ -16,7 +17,8 @@ gateway → Eureka lookup (`lb://`) → backend, and `/api/orders/{id}/with-user
 
 <a id="install-k6"></a>
 
-## Install k6 (once)
+<a id="install-k6-once"></a>
+## <a name="h-00-install-k6-once"><img src="images/icons/heading/README/00-install-k6-once.svg" height="36" align="middle" alt="Install k6 (once)"></a>
 
 ```bash
 # Linux x86_64, no sudo: binary into ~/.local/bin (already on PATH)
@@ -28,7 +30,8 @@ k6 version
 
 <a id="run"></a>
 
-## Run
+<a id="run"></a>
+## <a name="h-00-run"><img src="images/icons/heading/README/00-run.svg" height="36" align="middle" alt="Run"></a>
 
 Start the stack first (root [Run order](../README.md#run-order)).
 
@@ -55,7 +58,8 @@ k6 run -e BASE_URL=http://localhost:8080 -e ACTUATOR_USER=ops -e ACTUATOR_PASSWO
 
 <a id="qa"></a>
 
-## <span style="color:hsl(31,80%,58%)">❓ Q&A</span>
+<a id="-qa"></a>
+## <span style="color:hsl(31,80%,58%)">❓ <a name="h-00-q-a"><img src="images/icons/heading/README/00-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-closed-vs-open-model"></a>
 

@@ -1,6 +1,7 @@
 # <span style="color:hsl(24,80%,58%)">order-service</span>
 
-## <span style="color:hsl(201,80%,58%)">Table of contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(201,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 🧭 [Overview and REST API](#overview)
 2. 🚀 [Run it](#run)
@@ -38,7 +39,8 @@ file only covers what is specific to this module.
 
 <a id="overview"></a>
 
-## <span style="color:hsl(330,80%,58%)">1. 🧭 Overview and REST API</span>
+<a id="1--overview-and-rest-api"></a>
+## <span style="color:hsl(330,80%,58%)">1. 🧭 <a name="h-01-overview-and-rest-api"><img src="images/icons/heading/README/01-overview-and-rest-api.svg" height="36" align="middle" alt="Overview and REST API"></a></span>
 
 - ***Spring MVC (servlet) app on port 8082*** — `server.port: 8082`, registers with Eureka as `ORDER-SERVICE`
   (`spring.application.name: order-service`, `prefer-ip-address: true`).
@@ -118,7 +120,8 @@ curl -u admin:admin https://localhost:8082/api/orders/101/with-user
 
 <a id="run"></a>
 
-## <span style="color:hsl(96,80%,45%)">2. 🚀 Run it</span>
+<a id="2--run-it"></a>
+## <span style="color:hsl(96,80%,45%)">2. 🚀 <a name="h-02-run-it"><img src="images/icons/heading/README/02-run-it.svg" height="36" align="middle" alt="Run it"></a></span>
 
 - ***Docker must be running*** — on startup `spring-boot-docker-compose` runs `docker compose up`
   on [docker-compose.yaml](docker-compose.yaml), waits for Postgres, and ***builds the datasource URL/credentials
@@ -190,7 +193,8 @@ docker rm -f <container-id>
 
 <a id="persistence"></a>
 
-## <span style="color:hsl(270,80%,62%)">3. 🗄️ Persistence: Spring Data JDBC + Flyway</span>
+<a id="3--persistence-spring-data-jdbc--flyway"></a>
+## <span style="color:hsl(270,80%,62%)">3. 🗄️ <a name="h-03-persistence-spring-data-jdbc-flyway"><img src="images/icons/heading/README/03-persistence-spring-data-jdbc-flyway.svg" height="36" align="middle" alt="Persistence: Spring Data JDBC + Flyway"></a></span>
 
 - ***Spring Data JDBC, not JPA*** — no Hibernate, no lazy loading, no dirty checking; an immutable `record` maps
   straight onto a row.
@@ -223,7 +227,8 @@ docker rm -f <container-id>
 
 <a id="caching"></a>
 
-## <span style="color:hsl(48,85%,50%)">4. ⚡ Caching and the cache-refresh scheduler</span>
+<a id="4--caching-and-the-cache-refresh-scheduler"></a>
+## <span style="color:hsl(48,85%,50%)">4. ⚡ <a name="h-04-caching-and-the-cache-refresh-scheduler"><img src="images/icons/heading/README/04-caching-and-the-cache-refresh-scheduler.svg" height="36" align="middle" alt="Caching and the cache-refresh scheduler"></a></span>
 
 **Cache configuration ([application.yml](src/main/resources/application.yml)):**
 
@@ -294,7 +299,8 @@ in [CacheSchedulingConfig.java](src/main/java/com/learning/discovery/order/confi
 
 <a id="security"></a>
 
-## <span style="color:hsl(0,80%,60%)">5. 🔐 Security</span>
+<a id="5--security"></a>
+## <span style="color:hsl(0,80%,60%)">5. 🔐 <a name="h-05-security"><img src="images/icons/heading/README/05-security.svg" height="36" align="middle" alt="Security"></a></span>
 
 [SecurityConfig.java](src/main/java/com/learning/discovery/order/config/SecurityConfig.java) defines one
 `SecurityFilterChain` (the class is `public` so `@WebMvcTest` can `@Import` it):
@@ -345,7 +351,8 @@ auth to `user-service`. Repo-wide picture: [../README.md §8](../README.md#secur
 
 <a id="actuator"></a>
 
-## <span style="color:hsl(170,80%,45%)">6. 📊 Actuator endpoints and Spring Boot Admin views</span>
+<a id="6--actuator-endpoints-and-spring-boot-admin-views"></a>
+## <span style="color:hsl(170,80%,45%)">6. 📊 <a name="h-06-actuator-endpoints-and-spring-boot-admin-views"><img src="images/icons/heading/README/06-actuator-endpoints-and-spring-boot-admin-views.svg" height="36" align="middle" alt="Actuator endpoints and Spring Boot Admin views"></a></span>
 
 All endpoints below are exposed over HTTP via `management.endpoints.web.exposure.include` and (except health/info)
 require Basic auth. SBA (`admin-server`, port 8084) discovers this instance through Eureka and renders each one as a
@@ -408,7 +415,8 @@ view (as of 2026, SBA 4.1).
 
 <a id="quartz-logging-config"></a>
 
-## <span style="color:hsl(300,70%,60%)">7. ⏰ Quartz demo job, file logging, `application.yml`</span>
+<a id="7--quartz-demo-job-file-logging-applicationyml"></a>
+## <span style="color:hsl(300,70%,60%)">7. ⏰ <a name="h-07-quartz-demo-job-file-logging-application-yml"><img src="images/icons/heading/README/07-quartz-demo-job-file-logging-application-yml.svg" height="36" align="middle" alt="Quartz demo job, file logging, application.yml"></a></span>
 
 **Quartz ([job/](src/main/java/com/learning/discovery/order/job/)):**
 
@@ -490,7 +498,8 @@ management:
 
 <a id="tests"></a>
 
-## <span style="color:hsl(140,70%,45%)">8. 🧪 Tests</span>
+<a id="8--tests"></a>
+## <span style="color:hsl(140,70%,45%)">8. 🧪 <a name="h-08-tests"><img src="images/icons/heading/README/08-tests.svg" height="36" align="middle" alt="Tests"></a></span>
 
 Both test classes run with `@ActiveProfiles("test")`; [application-test.yml](src/test/resources/application-test.yml)
 sets `eureka.client.enabled: false` so no Eureka server is needed. Run with `mvn -pl order-service verify` (surefire
@@ -535,7 +544,8 @@ Docker still required):
 
 <a id="gotchas"></a>
 
-## <span style="color:hsl(220,80%,62%)">9. 🛠️ Gotchas and troubleshooting</span>
+<a id="9--gotchas-and-troubleshooting"></a>
+## <span style="color:hsl(220,80%,62%)">9. 🛠️ <a name="h-09-gotchas-and-troubleshooting"><img src="images/icons/heading/README/09-gotchas-and-troubleshooting.svg" height="36" align="middle" alt="Gotchas and troubleshooting"></a></span>
 
 | Symptom                                                                           | Cause                                                                                                                                            | Fix                                                                                                                      |
 |-----------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
@@ -552,7 +562,8 @@ Docker still required):
 
 <a id="qa"></a>
 
-## <span style="color:hsl(350,80%,62%)">10. ❓ Q&A</span>
+<a id="10--qa"></a>
+## <span style="color:hsl(350,80%,62%)">10. ❓ <a name="h-10-q-a"><img src="images/icons/heading/README/10-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-sba-call-options"></a>
 

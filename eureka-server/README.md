@@ -1,6 +1,7 @@
 # <span style="color:hsl(201,80%,58%)">eureka-server</span>
 
-## <span style="color:hsl(151,80%,58%)">Table of contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(151,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 🧭 [Overview](#overview)
 2. 🚀 [Run it](#run-it)
@@ -45,7 +46,8 @@ AP/CAP, self-preservation and eviction timing, see the [root README](../README.m
 
 <a id="overview"></a>
 
-## <span style="color:hsl(288,80%,58%)">1. 🧭 Overview</span>
+<a id="1--overview"></a>
+## <span style="color:hsl(288,80%,58%)">1. 🧭 <a name="h-01-overview"><img src="images/icons/heading/README/01-overview.svg" height="36" align="middle" alt="Overview"></a></span>
 
 | Item                                | Value                                                                                                                                                                                                                                     |
 |-------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -93,7 +95,8 @@ AP/CAP, self-preservation and eviction timing, see the [root README](../README.m
 
 <a id="run-it"></a>
 
-## <span style="color:hsl(66,80%,50%)">2. 🚀 Run it</span>
+<a id="2--run-it"></a>
+## <span style="color:hsl(66,80%,50%)">2. 🚀 <a name="h-02-run-it"><img src="images/icons/heading/README/02-run-it.svg" height="36" align="middle" alt="Run it"></a></span>
 
 Start it ***first*** — every other module needs somewhere to register (full order in the
 root [Run order](../README.md#run-order)).
@@ -172,7 +175,8 @@ java -jar eureka-server/target/eureka-server-0.0.1-SNAPSHOT.jar --spring.profile
 
 <a id="security"></a>
 
-## <span style="color:hsl(118,80%,58%)">3. 🔐 Security</span>
+<a id="3--security"></a>
+## <span style="color:hsl(118,80%,58%)">3. 🔐 <a name="h-03-security"><img src="images/icons/heading/README/03-security.svg" height="36" align="middle" alt="Security"></a></span>
 
 Defined in [`SecurityConfig`](src/main/java/com/learning/discovery/eureka/config/SecurityConfig.java) as a single
 servlet `SecurityFilterChain`:
@@ -240,7 +244,8 @@ sequenceDiagram
 
 <a id="https"></a>
 
-## <span style="color:hsl(45,80%,55%)">4. 🔒 HTTPS and mutual TLS</span>
+<a id="4--https-and-mutual-tls"></a>
+## <span style="color:hsl(45,80%,55%)">4. 🔒 <a name="h-04-https-and-mutual-tls"><img src="images/icons/heading/README/04-https-and-mutual-tls.svg" height="36" align="middle" alt="HTTPS and mutual TLS"></a></span>
 
 Every node serves ***HTTPS only*** on its port (`server.ssl.bundle: ${app.tls.server-bundle}` → `service-identity`),
 asks callers for a client certificate (`server.ssl.client-auth: want`), registers itself as secure
@@ -298,7 +303,8 @@ root [§9](../README.md#https); this is the registry's part.
 
 <a id="actuator-endpoints"></a>
 
-## <span style="color:hsl(256,80%,58%)">5. 📊 Actuator endpoints and SBA views</span>
+<a id="5--actuator-endpoints-and-sba-views"></a>
+## <span style="color:hsl(256,80%,58%)">5. 📊 <a name="h-05-actuator-endpoints-and-sba-views"><img src="images/icons/heading/README/05-actuator-endpoints-and-sba-views.svg" height="36" align="middle" alt="Actuator endpoints and SBA views"></a></span>
 
 All exposed under `/actuator/` via `management.endpoints.web.exposure.include`; all except `health` and `info` require
 Basic auth. `health.show-details: always`.
@@ -341,7 +347,8 @@ Basic auth. `health.show-details: always`.
 
 <a id="quartz-logging-config"></a>
 
-## <span style="color:hsl(33,80%,58%)">6. ⏱️ Quartz demo job, file logging, configuration</span>
+<a id="6--quartz-demo-job-file-logging-configuration"></a>
+## <span style="color:hsl(33,80%,58%)">6. ⏱️ <a name="h-06-quartz-demo-job-file-logging-configuration"><img src="images/icons/heading/README/06-quartz-demo-job-file-logging-configuration.svg" height="36" align="middle" alt="Quartz demo job, file logging, configuration"></a></span>
 
 **Quartz** — exists only so the SBA Quartz view has data:
 
@@ -416,7 +423,8 @@ eureka.instance.hostname: 127.0.0.2
 
 <a id="eureka-core-internals"></a>
 
-## <span style="color:hsl(270,70%,62%)">7. 🔬 Internals: eureka-core 2.0.6</span>
+<a id="7--internals-eureka-core-206"></a>
+## <span style="color:hsl(270,70%,62%)">7. 🔬 <a name="h-07-internals-eureka-core-2-0-6"><img src="images/icons/heading/README/07-internals-eureka-core-2-0-6.svg" height="36" align="middle" alt="Internals: eureka-core 2.0.6"></a></span>
 
 `eureka-core` (Netflix, `com.netflix.eureka`) is the registry itself; `spring-cloud-netflix-eureka-server` 5.0.x
 (Spring Cloud 2025.1) only boots it inside Spring and swaps a few beans. Everything below was read from the 2.0.6
@@ -783,7 +791,8 @@ Read from the published POMs/jars (eureka 2.0.6, Spring Cloud Netflix 5.0.3). Tw
 
 <a id="eureka-client-internals"></a>
 
-## <span style="color:hsl(190,70%,50%)">8. 🔬 Internals: eureka-client 2.0.6</span>
+<a id="8--internals-eureka-client-206"></a>
+## <span style="color:hsl(190,70%,50%)">8. 🔬 <a name="h-08-internals-eureka-client-2-0-6"><img src="images/icons/heading/README/08-internals-eureka-client-2-0-6.svg" height="36" align="middle" alt="Internals: eureka-client 2.0.6"></a></span>
 
 Every module except this one talks to the registry through `com.netflix.discovery.DiscoveryClient` (eureka-client
 2.0.6), created by Spring Cloud Netflix 5.0.2 as `CloudEurekaClient`. On the server classpath the same client runs
@@ -988,7 +997,8 @@ sequenceDiagram
 
 <a id="tests"></a>
 
-## <span style="color:hsl(171,80%,58%)">9. 🧪 Tests</span>
+<a id="9--tests"></a>
+## <span style="color:hsl(171,80%,58%)">9. 🧪 <a name="h-09-tests"><img src="images/icons/heading/README/09-tests.svg" height="36" align="middle" alt="Tests"></a></span>
 
 [`EurekaServerApplicationTests`](src/test/java/com/learning/discovery/eureka/EurekaServerApplicationTests.java) —
 `@SpringBootTest(webEnvironment = RANDOM_PORT)` driven by `RestTestClient` against the real embedded server.
@@ -1019,7 +1029,8 @@ mvn -pl eureka-server test
 
 <a id="gotchas"></a>
 
-## <span style="color:hsl(308,80%,58%)">10. ⚠️ Gotchas</span>
+<a id="10--gotchas"></a>
+## <span style="color:hsl(308,80%,58%)">10. ⚠️ <a name="h-10-gotchas"><img src="images/icons/heading/README/10-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
 
 - ***Start it first*** — clients started before it log connection-refused retries and only appear once they retry
   successfully.
@@ -1050,7 +1061,8 @@ mvn -pl eureka-server test
 
 <a id="qa"></a>
 
-## <span style="color:hsl(223,80%,58%)">11. ❓ Q&A</span>
+<a id="11--qa"></a>
+## <span style="color:hsl(223,80%,58%)">11. ❓ <a name="h-11-q-a"><img src="images/icons/heading/README/11-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-self-preservation"></a>
 

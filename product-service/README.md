@@ -1,6 +1,7 @@
 # <span style="color:hsl(28,80%,58%)">product-service</span>
 
-## <span style="color:hsl(151,80%,58%)">Table of contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(151,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 🧭 [Overview](#overview)
 2. 🚀 [Run and credentials](#run-and-credentials)
@@ -35,7 +36,8 @@ view matrix) lives in the
 
 <a id="overview"></a>
 
-## <span style="color:hsl(201,80%,58%)">1. 🧭 Overview</span>
+<a id="1--overview"></a>
+## <span style="color:hsl(201,80%,58%)">1. 🧭 <a name="h-01-overview"><img src="images/icons/heading/README/01-overview.svg" height="36" align="middle" alt="Overview"></a></span>
 
 - ***Role*** — Eureka client and REST microservice; registered as `PRODUCT-SERVICE`, reached directly on `:8083` or
   through the gateway route `/api/products/**` → `lb://PRODUCT-SERVICE`
@@ -92,7 +94,8 @@ Seed data:
 
 <a id="run-and-credentials"></a>
 
-## <span style="color:hsl(256,80%,58%)">2. 🚀 Run and credentials</span>
+<a id="2--run-and-credentials"></a>
+## <span style="color:hsl(256,80%,58%)">2. 🚀 <a name="h-02-run-and-credentials"><img src="images/icons/heading/README/02-run-and-credentials.svg" height="36" align="middle" alt="Run and credentials"></a></span>
 
 - ***Start `eureka-server` first*** (see [root run order](../README.md#run-order)), then:
 
@@ -144,7 +147,8 @@ SERVER_PORT=8093 mvn -pl product-service spring-boot:run
 
 <a id="eureka-registration"></a>
 
-## <span style="color:hsl(66,80%,50%)">3. 📇 Eureka registration</span>
+<a id="3--eureka-registration"></a>
+## <span style="color:hsl(66,80%,50%)">3. 📇 <a name="h-03-eureka-registration"><img src="images/icons/heading/README/03-eureka-registration.svg" height="36" align="middle" alt="Eureka registration"></a></span>
 
 ```yaml
 eureka:
@@ -176,7 +180,8 @@ eureka:
 
 <a id="security-in-detail"></a>
 
-## <span style="color:hsl(339,80%,58%)">4. 🔐 Security in detail</span>
+<a id="4--security-in-detail"></a>
+## <span style="color:hsl(339,80%,58%)">4. 🔐 <a name="h-04-security-in-detail"><img src="images/icons/heading/README/04-security-in-detail.svg" height="36" align="middle" alt="Security in detail"></a></span>
 
 All of it is one bean in [SecurityConfig.java](src/main/java/com/learning/discovery/product/config/SecurityConfig.java):
 
@@ -247,7 +252,8 @@ sequenceDiagram
 
 <a id="actuator-endpoints"></a>
 
-## <span style="color:hsl(116,80%,58%)">5. 📊 Actuator endpoints and SBA views</span>
+<a id="5--actuator-endpoints-and-sba-views"></a>
+## <span style="color:hsl(116,80%,58%)">5. 📊 <a name="h-05-actuator-endpoints-and-sba-views"><img src="images/icons/heading/README/05-actuator-endpoints-and-sba-views.svg" height="36" align="middle" alt="Actuator endpoints and SBA views"></a></span>
 
 All 20 endpoints below are listed in `management.endpoints.web.exposure.include`. Only `health` and `info` are public;
 the rest need Basic auth. The cross-module matrix is in [root §8](../README.md#security-and-sba-features).
@@ -297,7 +303,8 @@ curl -u admin:admin -X POST https://localhost:8083/actuator/shutdown   # stops t
 
 <a id="quartz-logging-config"></a>
 
-## <span style="color:hsl(306,80%,58%)">6. ⏰ Quartz job, file logging and application.yml</span>
+<a id="6--quartz-job-file-logging-and-applicationyml"></a>
+## <span style="color:hsl(306,80%,58%)">6. ⏰ <a name="h-06-quartz-job-file-logging-and-application-yml"><img src="images/icons/heading/README/06-quartz-job-file-logging-and-application-yml.svg" height="36" align="middle" alt="Quartz job, file logging and application.yml"></a></span>
 
 **Quartz demo job**
 
@@ -371,7 +378,8 @@ management:
 
 <a id="tests"></a>
 
-## <span style="color:hsl(184,80%,58%)">7. 🧪 Tests</span>
+<a id="7--tests"></a>
+## <span style="color:hsl(184,80%,58%)">7. 🧪 <a name="h-07-tests"><img src="images/icons/heading/README/07-tests.svg" height="36" align="middle" alt="Tests"></a></span>
 
 Both classes activate the `test` profile, so [application-test.yml](src/test/resources/application-test.yml) turns the
 Eureka client off. Run with `mvn -pl product-service verify` (surefire runs `*Test`, failsafe runs `*IT`;
@@ -407,7 +415,8 @@ Docker required), `RestTestClient` bound to `http://localhost:<port>`.
 
 <a id="gotchas"></a>
 
-## <span style="color:hsl(45,80%,58%)">8. ⚠️ Gotchas</span>
+<a id="8--gotchas"></a>
+## <span style="color:hsl(45,80%,58%)">8. ⚠️ <a name="h-08-gotchas"><img src="images/icons/heading/README/08-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
 
 - ***Port 8083 vs Kafka Connect*** — see [§2](#run-and-credentials); stop the container or override `server.port`.
 - ***`/actuator/startup` only exists when launched via `main()`*** — `@SpringBootTest` does not call `main`, so there is
@@ -437,7 +446,8 @@ Docker required), `RestTestClient` bound to `http://localhost:<port>`.
 
 <a id="qa"></a>
 
-## <span style="color:hsl(0,80%,58%)">9. ❓ Q&A</span>
+<a id="9--qa"></a>
+## <span style="color:hsl(0,80%,58%)">9. ❓ <a name="h-09-q-a"><img src="images/icons/heading/README/09-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-sba-call-options"></a>
 
