@@ -370,7 +370,7 @@ instance, just as it does for the other services. All of them except
   [ActuatorConfig.java](src/main/java/com/learning/discovery/admin/config/ActuatorConfig.java)
   both endpoints and their SBA views disappear. Both stores are in memory: see [Q6](#qa-actuator-repositories).
 
-### Health probes, info and tags
+### <span style="color:hsl(20,80%,58%)">Health probes, info and tags</span>
 
 - ***Probes*** — `management.endpoint.health.probes.enabled: true` adds public `/actuator/health/liveness` and
   `/actuator/health/readiness` (SBA Details → Health groups).
@@ -588,7 +588,7 @@ aggregate***, and ***everything else reacts to the event stream***.
 
 <a id="sba-internals-1"></a>
 
-### 11.1 Module map
+### <span style="color:hsl(20,80%,58%)">11.1 Module map</span>
 
 | Module / package                          | Key types                                                                                                   | Job                                                                         |
 |-------------------------------------------|-------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
@@ -603,7 +603,7 @@ aggregate***, and ***everything else reacts to the event stream***.
 
 <a id="sba-internals-2"></a>
 
-### 11.2 Design
+### <span style="color:hsl(80,80%,50%)">11.2 Design</span>
 
 ```mermaid
 classDiagram
@@ -677,7 +677,7 @@ classDiagram
 
 <a id="sba-internals-3"></a>
 
-### 11.3 Discovery → registration → first status — sequence
+### <span style="color:hsl(300,70%,60%)">11.3 Discovery → registration → first status — sequence</span>
 
 ```mermaid
 sequenceDiagram
@@ -721,7 +721,7 @@ sequenceDiagram
 
 <a id="sba-internals-4"></a>
 
-### 11.4 The three polling loops
+### <span style="color:hsl(165,80%,45%)">11.4 The three polling loops</span>
 
 | Loop                      | Starts on                                                                 | Interval (`spring.boot.admin.monitor.*`)                      | Result → event                                                               |
 |---------------------------|---------------------------------------------------------------------------|---------------------------------------------------------------|------------------------------------------------------------------------------|
@@ -735,7 +735,7 @@ lifetime, and doubles the per-instance delay after failures up to the max backof
 
 <a id="sba-internals-5"></a>
 
-### 11.5 `InstanceWebClient` filter chain
+### <span style="color:hsl(45,80%,50%)">11.5 `InstanceWebClient` filter chain</span>
 
 Every request to an instance — polling and proxied UI calls — runs through these `InstanceExchangeFilterFunction`s,
 in `@Order`:
@@ -755,7 +755,7 @@ The connector underneath is Boot's (`spring.http.clients.*`), which is where the
 
 <a id="sba-internals-6"></a>
 
-### 11.6 UI ↔ server — sequence
+### <span style="color:hsl(260,60%,65%)">11.6 UI ↔ server — sequence</span>
 
 ```mermaid
 sequenceDiagram
@@ -790,7 +790,7 @@ sequenceDiagram
 
 <a id="sba-internals-7"></a>
 
-### 11.7 Design patterns and principles in Spring Boot Admin
+### <span style="color:hsl(120,60%,45%)">11.7 Design patterns and principles in Spring Boot Admin</span>
 
 | Pattern / principle | Where (SBA 4.1.3) | What it buys |
 |---|---|---|
@@ -820,7 +820,7 @@ sequenceDiagram
 
 <a id="sba-internals-8"></a>
 
-### 11.8 Tech stack: how the SBA server and UI are built
+### <span style="color:hsl(30,80%,55%)">11.8 Tech stack: how the SBA server and UI are built</span>
 
 Read from the 4.1.3 artifacts: the server POMs, and the UI jar's `META-INF/spring-boot-admin-server-ui/` assets,
 whose ***source maps*** list every bundled npm package (`assets/*.js.map`).
@@ -877,7 +877,7 @@ levels, from no code to full replacement, all checked against the 4.1.3 jar (`Ad
 
 <a id="ui-customization-1"></a>
 
-### 12.1 How the page is assembled
+### <span style="color:hsl(20,80%,58%)">12.1 How the page is assembled</span>
 
 ```mermaid
 sequenceDiagram
@@ -911,7 +911,7 @@ sequenceDiagram
 
 <a id="ui-customization-2"></a>
 
-### 12.2 Level 1 — properties (`spring.boot.admin.ui.*`)
+### <span style="color:hsl(80,80%,50%)">12.2 Level 1 — properties (`spring.boot.admin.ui.*`)</span>
 
 | Property                              | Default                                    | Effect                                                                 |
 |---------------------------------------|--------------------------------------------|------------------------------------------------------------------------|
@@ -985,7 +985,7 @@ spring:
 
 <a id="ui-customization-3"></a>
 
-### 12.3 Theme, brand and your own images
+### <span style="color:hsl(300,70%,60%)">12.3 Theme, brand and your own images</span>
 
 - ***Colours*** — the palette ends up as `--main-50` … `--main-900` in `variables.css` (values rendered as
   `rgb(r, g, b)`); every accent in the SPA uses those variables, so `theme.palette` restyles the whole UI.
@@ -1009,7 +1009,7 @@ spring:
 
 <a id="ui-customization-4"></a>
 
-### 12.4 Hiding built-in views
+### <span style="color:hsl(165,80%,45%)">12.4 Hiding built-in views</span>
 
 `view-settings` takes the view ***name***. The ones in 4.1.3:
 
@@ -1029,7 +1029,7 @@ spring:
 
 <a id="ui-customization-5"></a>
 
-### 12.5 External views and per-instance flags
+### <span style="color:hsl(45,80%,50%)">12.5 External views and per-instance flags</span>
 
 - ***External views*** — `url` + `label` makes a nav link (opens a new tab); `iframe: true` embeds it under
   `/external/...`, which only works if the target allows framing. Spring Security sends `X-Frame-Options: DENY` by
@@ -1042,7 +1042,7 @@ spring:
 
 <a id="ui-customization-6"></a>
 
-### 12.6 Level 2 — CSS extension
+### <span style="color:hsl(260,60%,65%)">12.6 Level 2 — CSS extension</span>
 
 Any `.css` under the extension location is linked into `index.html` after the UI's own styles:
 
@@ -1059,7 +1059,7 @@ extension CSS.
 
 <a id="ui-customization-7"></a>
 
-### 12.7 Level 3 — JS extension: your own views and instance tabs
+### <span style="color:hsl(120,60%,45%)">12.7 Level 3 — JS extension: your own views and instance tabs</span>
 
 ***Layout*** (in this module, no extra dependency):
 
@@ -1156,7 +1156,7 @@ SBA.use({
 
 <a id="ui-customization-8"></a>
 
-### 12.8 Level 4 — replacing templates (last resort)
+### <span style="color:hsl(30,80%,55%)">12.8 Level 4 — replacing templates (last resort)</span>
 
 `index.html`, `login.html`, `sba-settings.js` and `variables.css` are Thymeleaf templates read from
 `template-location`. Pointing it (or `resource-locations`) at your own copies lets you change anything — e.g. a
@@ -1165,7 +1165,7 @@ model attributes change between SBA versions. Prefer levels 1–3.
 
 <a id="ui-customization-9"></a>
 
-### 12.9 Checked against this module
+### <span style="color:hsl(340,70%,60%)">12.9 Checked against this module</span>
 
 With admin-server started with `--spring.boot.admin.ui.extension-resource-locations=file:<dir>/` (folder with
 `custom/index.js`, `custom/custom.css`, `custom/routes.txt`), `title`, one `view-settings` and one `external-views`
@@ -1183,7 +1183,7 @@ contract above was read from the 4.1.3 bundle.
 
 <a id="ui-customization-10"></a>
 
-### 12.10 Gotchas
+### <span style="color:hsl(0,70%,60%)">12.10 Gotchas</span>
 
 - ***Edits don't show up*** — UI resources (extensions too) are served with `Cache-Control: max-age=3600`; set
   `spring.boot.admin.ui.cache.no-cache: true` while developing, and rebuild/restart (extensions are scanned at

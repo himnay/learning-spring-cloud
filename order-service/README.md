@@ -388,7 +388,7 @@ view (as of 2026, SBA 4.1).
 - ***`shutdown`, `restart`, `env` POST, `refresh` and `jolokia` mutate the running app*** — acceptable here behind Basic
   auth on localhost; never expose them publicly.
 
-### Health, info, tags and custom metrics
+### <span style="color:hsl(20,80%,58%)">Health, info, tags and custom metrics</span>
 
 - ***Custom health indicators*** (Details → Health):
     - `ordersCache`

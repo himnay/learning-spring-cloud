@@ -44,7 +44,7 @@ whole picture (Eureka, gateway, Spring Boot Admin, run order).
   its `UserClient` uses base URL `http://USER-SERVICE` resolved through Eureka + Spring Cloud LoadBalancer, sending HTTP
   Basic credentials on every call (no gateway hop).
 
-### Stack (as of 2026)
+### <span style="color:hsl(20,80%,58%)">Stack (as of 2026)</span>
 
 | Concern        | Dependency ([pom.xml](pom.xml))                                                                        |
 |----------------|--------------------------------------------------------------------------------------------------------|
@@ -60,7 +60,7 @@ whole picture (Eureka, gateway, Spring Boot Admin, run order).
 | Boilerplate    | Lombok (`@Slf4j` in the Quartz job)                                                                    |
 | Tests          | `spring-boot-starter-webmvc-test`, `spring-boot-starter-security-test`, `spring-boot-testcontainers` + Testcontainers Postgres |
 
-### REST API
+### <span style="color:hsl(80,80%,50%)">REST API</span>
 
 | Method | Path              | Response                                                                          | Source                                                                                          |
 |--------|-------------------|-----------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|
@@ -108,7 +108,7 @@ ACTUATOR_USER=ops ACTUATOR_PASSWORD=s3cret mvn -pl user-service spring-boot:run
 - The same values feed the Eureka `defaultZone` URL and the metadata-map, so ***every module must use the same pair***
   (they all read the same env vars).
 
-### curl examples
+### <span style="color:hsl(20,80%,58%)">curl examples</span>
 
 ```bash
 export CURL_CA_BUNDLE=certs/out/ca.crt   # dev CA: registry, order, product serve HTTPS (root README §9)
@@ -126,7 +126,7 @@ curl -u admin:admin http://localhost:8080/api/users
 curl -u admin:admin https://localhost:8082/api/orders/1/with-user
 ```
 
-### Two instances for the load-balancing demo
+### <span style="color:hsl(80,80%,50%)">Two instances for the load-balancing demo</span>
 
 - Start a second copy on another port; both register under `USER-SERVICE` with different instance IDs
   (`host:user-service:port`):
@@ -266,7 +266,7 @@ curl -u admin:admin -X POST https://localhost:8081/actuator/loggers/com.learning
      -H 'Content-Type: application/json' -d '{"configuredLevel":"DEBUG"}'
 ```
 
-### Health probes, info and tags
+### <span style="color:hsl(20,80%,58%)">Health probes, info and tags</span>
 
 - ***Probes*** — `management.endpoint.health.probes.enabled: true` adds public `/actuator/health/liveness` and
   `/actuator/health/readiness` (SBA Details → Health groups).
@@ -281,7 +281,7 @@ curl -u admin:admin -X POST https://localhost:8081/actuator/loggers/com.learning
 <a id="6--quartz-demo-job-file-logging-applicationyml"></a>
 ## <span style="color:hsl(254,80%,58%)">6. ⏱️ <a name="h-06-quartz-demo-job-file-logging-application-yml"><img src="images/icons/heading/README/06-quartz-demo-job-file-logging-application-yml.svg" height="36" align="middle" alt="Quartz demo job, file logging, application.yml"></a></span>
 
-### Quartz heartbeat job
+### <span style="color:hsl(20,80%,58%)">Quartz heartbeat job</span>
 
 - ***Purpose:*** give the SBA Quartz view something to show.
 - [QuartzConfig.java](src/main/java/com/learning/discovery/user/job/QuartzConfig.java) defines a durable `JobDetail` ***
@@ -291,13 +291,13 @@ curl -u admin:admin -X POST https://localhost:8081/actuator/loggers/com.learning
   `Heartbeat from user-service, next fire at <time>`.
 - ***`spring.quartz.job-store-type: memory`*** — RAMJobStore, no DB tables; schedule is lost on restart.
 
-### File logging
+### <span style="color:hsl(80,80%,50%)">File logging</span>
 
 - `logging.file.name: logs/${spring.application.name}.log` → `logs/user-service.log`, ***relative to the working
   directory*** (the repo root, also under `spring-boot:run`: `<workingDirectory>` in [pom.xml](pom.xml)).
 - Setting it is what makes `/actuator/logfile` (SBA Logfile view) appear.
 
-### Annotated application.yml (excerpt)
+### <span style="color:hsl(300,70%,60%)">Annotated application.yml (excerpt)</span>
 
 ```yaml
 spring:
@@ -357,7 +357,7 @@ management:
 mvn -pl user-service verify   # UserControllerTest + UserServiceApplicationIT (*IT naming, failsafe-style)
 ```
 
-### [UserControllerTest.java](src/test/java/com/learning/discovery/user/controller/UserControllerTest.java) —
+### <span style="color:hsl(20,80%,58%)">[UserControllerTest.java](src/test/java/com/learning/discovery/user/controller/UserControllerTest.java) —</span>
 `@WebMvcTest` slice
 
 - `@WebMvcTest(UserController.class)` + `@Import(SecurityConfig.class)` so the real filter chain applies; class-level
@@ -371,7 +371,7 @@ mvn -pl user-service verify   # UserControllerTest + UserServiceApplicationIT (*
 | `nonNumericIdReturns400ProblemDetail`  | `GET /api/users/abc` → 400 `application/problem+json` |
 | `getUsersWithoutCredentialsReturns401` | `@WithAnonymousUser` → 401                        |
 
-### [UserServiceApplicationIT.java](src/test/java/com/learning/discovery/user/UserServiceApplicationIT.java) — full stack, random port
+### <span style="color:hsl(80,80%,50%)">[UserServiceApplicationIT.java](src/test/java/com/learning/discovery/user/UserServiceApplicationIT.java) — full stack, random port</span>
 
 - `@SpringBootTest(RANDOM_PORT)` + Testcontainers `postgres:18` (`@ServiceConnection`, Docker required) with two
   `RestTestClient`s: anonymous and one with `setBasicAuth("admin","admin")`.

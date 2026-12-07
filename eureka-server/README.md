@@ -126,7 +126,7 @@ curl https://localhost:8761/actuator/health
 
 <a id="run-cluster"></a>
 
-### Run a cluster (2 or 3 nodes)
+### <span style="color:hsl(20,80%,58%)">Run a cluster (2 or 3 nodes)</span>
 
 | Profile | Port | `eureka.instance.hostname` | Dashboard              | Log file                      |
 |---------|------|----------------------------|------------------------|-------------------------------|
@@ -335,7 +335,7 @@ Basic auth. `health.show-details: always`.
 - ***`shutdown`, `restart`, `env` POST and Jolokia mutate the running registry*** — acceptable behind Basic auth on
   localhost; never expose them on a public port.
 
-### Health probes, info and tags
+### <span style="color:hsl(20,80%,58%)">Health probes, info and tags</span>
 
 - ***Probes*** — `management.endpoint.health.probes.enabled: true` adds public `/actuator/health/liveness` and
   `/actuator/health/readiness` (SBA Details → Health groups).
@@ -432,7 +432,7 @@ sources (`eureka-core`, `eureka-core-jersey3`) and Spring Cloud Netflix 5.0.2.
 
 <a id="core-1"></a>
 
-### 7.1 Package map
+### <span style="color:hsl(20,80%,58%)">7.1 Package map</span>
 
 | Package                         | Key types                                                                                                   | Job                                                                       |
 |---------------------------------|-------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
@@ -448,7 +448,7 @@ sources (`eureka-core`, `eureka-core-jersey3`) and Spring Cloud Netflix 5.0.2.
 
 <a id="core-2"></a>
 
-### 7.2 Design
+### <span style="color:hsl(80,80%,50%)">7.2 Design</span>
 
 ```mermaid
 classDiagram
@@ -535,7 +535,7 @@ classDiagram
 
 <a id="core-3"></a>
 
-### 7.3 Lease and timing
+### <span style="color:hsl(300,70%,60%)">7.3 Lease and timing</span>
 
 ```text
 register:  lastUpdateTimestamp = now                       duration = leaseExpirationDuration (30 s here)
@@ -553,7 +553,7 @@ isExpired: evictionTimestamp > 0 || now > lastUpdateTimestamp + duration + addit
 
 <a id="core-4"></a>
 
-### 7.4 Register, replicate, read — sequence
+### <span style="color:hsl(165,80%,45%)">7.4 Register, replicate, read — sequence</span>
 
 ```mermaid
 sequenceDiagram
@@ -594,7 +594,7 @@ sequenceDiagram
 
 <a id="core-5"></a>
 
-### 7.5 Heartbeat and conflict resolution
+### <span style="color:hsl(45,80%,50%)">7.5 Heartbeat and conflict resolution</span>
 
 `PUT /eureka/apps/{APP}/{id}?status=UP&lastDirtyTimestamp=…` → `InstanceResource.renewLease`:
 
@@ -611,7 +611,7 @@ heartbeat (the AP choice in the root [FAQ 12.6](../README.md#faq-eureka-ap)).
 
 <a id="core-6"></a>
 
-### 7.6 Startup, sync and `shouldAllowAccess`
+### <span style="color:hsl(260,60%,65%)">7.6 Startup, sync and `shouldAllowAccess`</span>
 
 ```mermaid
 sequenceDiagram
@@ -644,7 +644,7 @@ sequenceDiagram
 
 <a id="core-7"></a>
 
-### 7.7 Self-preservation, the formula
+### <span style="color:hsl(120,60%,45%)">7.7 Self-preservation, the formula</span>
 
 ```text
 numberOfRenewsPerMinThreshold = expectedClients × (60 / expected-client-renewal-interval-seconds) × renewal-percent-threshold
@@ -665,7 +665,7 @@ evictionLimit                 = registrySize − (int)(registrySize × renewal-p
 
 <a id="core-8"></a>
 
-### 7.8 Response cache
+### <span style="color:hsl(30,80%,55%)">7.8 Response cache</span>
 
 | Layer               | Type                                    | Filled by                                  | Expires / refreshes                                         |
 |---------------------|-----------------------------------------|--------------------------------------------|-------------------------------------------------------------|
@@ -680,7 +680,7 @@ evictionLimit                 = registrySize − (int)(registrySize × renewal-p
 
 <a id="core-9"></a>
 
-### 7.9 Replication engine
+### <span style="color:hsl(340,70%,60%)">7.9 Replication engine</span>
 
 ```mermaid
 flowchart LR
@@ -702,7 +702,7 @@ flowchart LR
 
 <a id="core-10"></a>
 
-### 7.10 Tunables (Spring property → default → here)
+### <span style="color:hsl(0,70%,60%)">7.10 Tunables (Spring property → default → here)</span>
 
 | `eureka.server.*` property                     | Default (Spring Cloud) | Here          | Drives                                         |
 |------------------------------------------------|------------------------|---------------|------------------------------------------------|
@@ -727,7 +727,7 @@ flowchart LR
 
 <a id="core-11"></a>
 
-### 7.11 Design patterns and principles in eureka-core
+### <span style="color:hsl(20,80%,58%)">7.11 Design patterns and principles in eureka-core</span>
 
 | Pattern / principle | Where (eureka-core 2.0.6) | What it buys |
 |---|---|---|
@@ -765,7 +765,7 @@ flowchart LR
 
 <a id="core-12"></a>
 
-### 7.12 Tech stack: how Eureka and its dashboard are built
+### <span style="color:hsl(80,80%,50%)">7.12 Tech stack: how Eureka and its dashboard are built</span>
 
 Read from the published POMs/jars (eureka 2.0.6, Spring Cloud Netflix 5.0.3). Two layers, built by two projects:
 
@@ -800,7 +800,7 @@ inside each registry node (Jersey transport) to register it and to feed `syncUp(
 
 <a id="client-1"></a>
 
-### 8.1 Design
+### <span style="color:hsl(20,80%,58%)">8.1 Design</span>
 
 ```mermaid
 classDiagram
@@ -880,7 +880,7 @@ classDiagram
 
 <a id="client-2"></a>
 
-### 8.2 Threads and timers
+### <span style="color:hsl(80,80%,50%)">8.2 Threads and timers</span>
 
 | Task                            | Thread / executor                                   | Period (property, default → here)                                         | Backoff                                    |
 |---------------------------------|-----------------------------------------------------|---------------------------------------------------------------------------|--------------------------------------------|
@@ -895,7 +895,7 @@ instead of piling up threads.
 
 <a id="client-3"></a>
 
-### 8.3 Start, register, heartbeat, fetch — sequence
+### <span style="color:hsl(300,70%,60%)">8.3 Start, register, heartbeat, fetch — sequence</span>
 
 ```mermaid
 sequenceDiagram
@@ -956,7 +956,7 @@ sequenceDiagram
 
 <a id="client-4"></a>
 
-### 8.4 Where the TLS hooks sit
+### <span style="color:hsl(165,80%,45%)">8.4 Where the TLS hooks sit</span>
 
 | Hook                                   | Who reads it                                          | Used here                                                       |
 |----------------------------------------|-------------------------------------------------------|-----------------------------------------------------------------|
@@ -967,7 +967,7 @@ sequenceDiagram
 
 <a id="client-5"></a>
 
-### 8.5 Design patterns and principles in eureka-client
+### <span style="color:hsl(45,80%,50%)">8.5 Design patterns and principles in eureka-client</span>
 
 | Pattern / principle | Where (eureka-client 2.0.6) | What it buys |
 |---|---|---|

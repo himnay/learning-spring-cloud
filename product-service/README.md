@@ -291,7 +291,7 @@ curl -u admin:admin -X POST -H 'Content-Type: application/json' \
 curl -u admin:admin -X POST https://localhost:8083/actuator/shutdown   # stops the instance
 ```
 
-### Health probes, info and tags
+### <span style="color:hsl(20,80%,58%)">Health probes, info and tags</span>
 
 - ***Probes*** — `management.endpoint.health.probes.enabled: true` adds public `/actuator/health/liveness` and
   `/actuator/health/readiness` (SBA Details → Health groups).
