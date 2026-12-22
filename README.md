@@ -326,8 +326,10 @@ Run a second `user-service` instance on a different port (e.g.
 `mvn -pl user-service spring-boot:run -Dspring-boot.run.arguments=--server.port=8091`)
 and both register under the same Eureka app ID, `USER-SERVICE`, as two
 separate `instanceId`s. `lb://USER-SERVICE` now resolves to a 2-instance
-pool, and the default [`RoundRobinLoadBalancer`][RoundRobinLoadBalancer] alternates between them,
-one call at a time, no stickiness:
+pool, and [`RoundRobinLoadBalancer`][RoundRobinLoadBalancer] alternates between them,
+one call at a time, no stickiness. Round robin is the gateway's choice for `USER-SERVICE` only: `ORDER-SERVICE` uses
+random and `PRODUCT-SERVICE` a custom least-in-flight strategy, set per service under `app.loadbalancer.strategies`
+(see [gateway-service README](gateway-service/README.md#lb-strategies)):
 
 ```mermaid
 sequenceDiagram

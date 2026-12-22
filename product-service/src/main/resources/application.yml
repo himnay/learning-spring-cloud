@@ -86,6 +86,7 @@ eureka:
       user.password: ${spring.security.user.password}
       tags.environment: ${APP_ENV:local}   # SBA shows tags.* as badges in the application list
       tags.tier: backend
+      weight: ${INSTANCE_WEIGHT:1}         # read by the gateway's "weighted" load-balancing strategy
 
 info: # published by /actuator/info (needs management.info.env.enabled) → SBA Details → Info
   app:

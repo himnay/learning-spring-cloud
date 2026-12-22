@@ -83,6 +83,11 @@ springdoc:
     urls-primary-name: user-service
 
 app:
+  loadbalancer:
+    strategies: # how the gateway picks an instance, per lb:// service ID; unlisted services get round-robin
+      user-service: round-robin         # Spring Cloud RoundRobinLoadBalancer: instances in turn
+      order-service: random             # Spring Cloud RandomLoadBalancer
+      product-service: least-in-flight  # custom: fewest requests in flight; other custom value: weighted (eureka.instance.metadata-map.weight)
   tls: # SSL bundle names, declared once here; server.ssl, HTTP clients and the Eureka TLS beans all reference these
     client-bundle: service-identity   # outbound: certificate sent when a server asks for one + CA that servers must chain to
   security:

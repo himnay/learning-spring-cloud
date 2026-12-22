@@ -78,7 +78,7 @@ README; this file covers only what `gateway-service` itself implements.
   own controller mappings.
 - ***No `RemoveRequestHeader=Authorization`*** — deliberate, see [§5](#security).
 - ***`lb://` = load-balanced service ID*** — Spring Cloud LoadBalancer's `ReactiveLoadBalancerClientFilter` looks the ID
-  up in the gateway's local Eureka cache (refreshed every 30s by default), picks an instance (round-robin by default),
+  up in the gateway's local Eureka cache (refreshed every 30s by default), picks an instance (strategy set per service, see [below](#lb-strategies)),
   and rewrites the request to that instance's `host:port`. Step by step in [§2](#request-routing-flow); registry
   side: [root README §6](../README.md#how-the-gateway-finds-services-via-eureka).
 - ***Inspect the live route table*** — `GET /actuator/gateway/routes` (authenticated).
@@ -140,6 +140,56 @@ client ─► gateway-service :8080
 - ***Eureka is swappable*** — Gateway and LoadBalancer only use the `ReactiveDiscoveryClient` abstraction, so Consul,
   the Kubernetes discovery client or a static list (`spring.cloud.discovery.client.simple.instances`) can replace it
   with no route changes.
+
+<a id="lb-strategies"></a>
+
+### Load-balancing strategy per service
+
+Each `lb://` service gets its own instance-selection algorithm, set in [application.yml](src/main/resources/application.yml):
+
+```yaml
+app:
+  loadbalancer:
+    strategies:
+      user-service: round-robin
+      order-service: random
+      product-service: least-in-flight   # or: weighted
+```
+
+| Value | Class | Picks |
+|---|---|---|
+| `round-robin` | Spring Cloud `RoundRobinLoadBalancer` | instances in turn; also the fallback for a service with no entry |
+| `random` | Spring Cloud `RandomLoadBalancer` | any instance, uniformly at random |
+| `least-in-flight` | custom [`LeastInFlightLoadBalancer`](src/main/java/com/learning/discovery/gateway/loadbalancer/LeastInFlightLoadBalancer.java) | the instance with the fewest requests this gateway is still waiting on; ties are taken in turn |
+| `weighted` | custom [`WeightedLoadBalancer`](src/main/java/com/learning/discovery/gateway/loadbalancer/WeightedLoadBalancer.java) | smooth weighted round robin on `eureka.instance.metadata-map.weight` (weights 3 and 1 → A A B A) |
+
+- ***Wiring*** — [`LoadBalancerStrategyConfig`](src/main/java/com/learning/discovery/gateway/loadbalancer/LoadBalancerStrategyConfig.java)
+  declares `@LoadBalancerClients(defaultConfiguration = StrategyLoadBalancerClientConfig.class)`. Spring Cloud
+  LoadBalancer creates one child context per service ID on first use and loads
+  [`StrategyLoadBalancerClientConfig`](src/main/java/com/learning/discovery/gateway/loadbalancer/StrategyLoadBalancerClientConfig.java)
+  into each; its `ReactorLoadBalancer` bean reads the service ID from `loadbalancer.client.name`, looks the strategy
+  up and replaces the default round-robin bean. That class has no `@Configuration`, so component scanning skips it.
+- ***Keys are case-insensitive*** — `user-service` in YAML matches `lb://USER-SERVICE`.
+- ***Least in flight needs a counter*** — [`InFlightTrackingFilter`](src/main/java/com/learning/discovery/gateway/loadbalancer/InFlightTrackingFilter.java)
+  is a `GlobalFilter` ordered right after `ReactiveLoadBalancerClientFilter` (10150 → 10151). It counts up when the
+  request leaves and down in `doFinally`, which also fires when the client disconnects. `LoadBalancerLifecycle.onComplete`
+  isn't used: the gateway calls it on success and error only, so a cancelled request would stay counted.
+- ***Counts are per gateway process*** — a second gateway instance keeps its own, same as the round-robin position
+  ([Q6](#qa-loadbalancer-drawbacks)).
+- ***Weights come from the backends*** — user, order and product register `weight: ${INSTANCE_WEIGHT:1}`. Missing,
+  non-numeric or non-positive values count as 1.
+
+**Try it** — start a second instance of each backend on another port, then call the gateway repeatedly and watch
+which instance logs the request:
+
+```bash
+mvn -pl product-service spring-boot:run -Dspring-boot.run.arguments=--server.port=8093
+```
+
+- The first call to each service logs `Load balancing strategy for PRODUCT-SERVICE: LEAST_IN_FLIGHT`.
+- Per-pick logging for the two custom strategies: `logging.level.com.learning.discovery.gateway.loadbalancer=debug`.
+- Weighted: run the gateway with `--app.loadbalancer.strategies.product-service=weighted` and the second
+  `product-service` with `INSTANCE_WEIGHT=3`; it then takes 3 of every 4 requests.
 
 <a id="gateway-internals"></a>
 
@@ -596,8 +646,17 @@ management:
 | `quartzHeartbeatJobIsRegistered`                  | `GET /actuator/quartz/jobs/demo/heartbeatJob` → 200, `$.name == "heartbeatJob"`                                                                                          |
 | `aggregatedSwaggerUiListsTheServiceSpecs`         | `/swagger-ui.html` → 3xx; `/v3/api-docs/swagger-config` lists 3 `urls`, `order-service` → `/api-docs/order-service`                                                       |
 
+Load-balancing strategies ([§2](#lb-strategies)), package `loadbalancer`:
+
+| Test class | Checks |
+|---|---|
+| `LoadBalancerStrategyIT` | each service ID gets the balancer named in `app.loadbalancer.strategies`; unlisted → round robin |
+| `LeastInFlightLoadBalancerTest` | fewest in flight wins, ties in turn, empty list → empty response |
+| `WeightedLoadBalancerTest` | 3:1 weights give A A B A; equal weights act as round robin; bad weights count as 1 |
+| `InFlightTrackingFilterTest` | count goes up while a request is open and back down on success, error and client disconnect |
+
 - ***Not covered*** — actual proxying through `lb://` routes (would need registered backends or a stubbed
-  `ServiceInstanceListSupplier`).
+  `ServiceInstanceListSupplier`), so the strategies have not been observed against live instances by a test.
 - ***Run*** — `mvn -pl gateway-service verify` (failsafe runs `*IT` in `integration-test`;
   see [root README §5](../README.md#tests)).
 
@@ -851,9 +910,9 @@ routes; a gateway-only canary leaks, because `order-service` reaches `user-servi
 
 | Layer | Strategy | What it does | How to enable |
 |---|---|---|---|
-| Algorithm | `RoundRobinLoadBalancer` ***(default, used here)*** | Cycles through instances, one counter per gateway instance | nothing |
-| Algorithm | `RandomLoadBalancer` | Random pick | `ReactorLoadBalancer` bean in a `@LoadBalancerClient` config |
-| Algorithm | Custom | Your own `ReactorServiceInstanceLoadBalancer.choose()` — least-connections, latency-aware, hash on a user ID | same as above |
+| Algorithm | `RoundRobinLoadBalancer` ***(default, used here for `USER-SERVICE`)*** | Cycles through instances, one counter per gateway instance | nothing |
+| Algorithm | `RandomLoadBalancer` ***(used here for `ORDER-SERVICE`)*** | Random pick | `ReactorLoadBalancer` bean in a `@LoadBalancerClient` config |
+| Algorithm | Custom ***(used here for `PRODUCT-SERVICE`: least in flight; weighted also available)*** | Your own `ReactorServiceInstanceLoadBalancer.choose()` — least-connections, latency-aware, hash on a user ID | same as above |
 | Filter | `default` ***(used here)*** | Discovery client + cache | `spring.cloud.loadbalancer.configurations=default` |
 | Filter | `zone-preference` | Prefer instances in the caller's zone (`spring.cloud.loadbalancer.zone`) | `configurations=zone-preference` |
 | Filter | `health-check` | Caller probes each instance and drops failing ones (`health-check.interval` 25 s) | `configurations=health-check` |
@@ -873,7 +932,9 @@ spring:
       configurations: health-check   # or zone-preference, weighted, subset, ...
 ```
 
-- ***Switch one service only*** — a `@LoadBalancerClient(name = "USER-SERVICE", configuration = UserLbConfig.class)`
+- ***Switch one service only*** — this gateway does it with one property per service, see
+  [Load-balancing strategy per service](#lb-strategies). The plain Spring Cloud way is a
+  `@LoadBalancerClient(name = "USER-SERVICE", configuration = UserLbConfig.class)`
   whose config class is ***not*** component-scanned (otherwise it applies to every service); each service ID gets its own
   child context on first use. Full mechanics and a custom-algorithm example:
   [learning-architecture-design-pattern-microservice.md §18](https://github.com/himnay/learning/blob/main/learning-architecture-design-pattern-microservice.md#18-how-does-client-side-load-balancing-work-spring-cloud-loadbalancer).
