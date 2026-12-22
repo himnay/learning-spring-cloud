@@ -22,7 +22,6 @@ can export straight to it. No Docker. See the root [../README.md](../README.md) 
 
 <a id="how-spans-get-here"></a>
 
-<a id="how-spans-get-here"></a>
 ## <span style="color:hsl(151,80%,58%)"><a name="h-00-how-spans-get-here"><img src="images/icons/heading/README/00-how-spans-get-here.svg" height="36" align="middle" alt="How spans get here"></a></span>
 
 ```mermaid
@@ -68,7 +67,6 @@ in the root `<modules>`, so `mvn verify` builds and tests it.
 
 <a id="configuration"></a>
 
-<a id="configuration"></a>
 ## <span style="color:hsl(66,80%,50%)"><a name="h-00-configuration"><img src="images/icons/heading/README/00-configuration.svg" height="36" align="middle" alt="Configuration"></a></span>
 
 Zipkin disables Boot auto-configuration and reads `zipkin-server*.yml` (`spring.config.name=zipkin-server`):
@@ -82,7 +80,6 @@ Zipkin disables Boot auto-configuration and reads `zipkin-server*.yml` (`spring.
 
 <a id="run"></a>
 
-<a id="run"></a>
 ## <span style="color:hsl(256,80%,58%)"><a name="h-00-run"><img src="images/icons/heading/README/00-run.svg" height="36" align="middle" alt="Run"></a></span>
 
 ```bash
@@ -102,7 +99,6 @@ Expected trace (***Run Query*** in the UI): `gateway-service` server + client sp
 
 <a id="tests"></a>
 
-<a id="tests"></a>
 ## <span style="color:hsl(171,80%,58%)"><a name="h-00-tests"><img src="images/icons/heading/README/00-tests.svg" height="36" align="middle" alt="Tests"></a></span>
 
 [ZipkinServerApplicationIT](src/test/java/com/learning/discovery/zipkin/ZipkinServerApplicationIT.java) boots
@@ -111,7 +107,6 @@ and reads it back from `/api/v2/trace/{id}` in Zipkin format; also checks `/heal
 
 <a id="gotchas"></a>
 
-<a id="gotchas"></a>
 ## <span style="color:hsl(220,80%,62%)"><a name="h-00-gotchas"><img src="images/icons/heading/README/00-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
 
 | Symptom                                                         | Cause                                                                                    | Fix                                                                                                     |

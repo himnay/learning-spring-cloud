@@ -30,7 +30,6 @@ k6 version
 
 <a id="run"></a>
 
-<a id="run"></a>
 ## <a name="h-00-run"><img src="images/icons/heading/README/00-run.svg" height="36" align="middle" alt="Run"></a>
 
 Start the stack first (root [Run order](../README.md#run-order)).
