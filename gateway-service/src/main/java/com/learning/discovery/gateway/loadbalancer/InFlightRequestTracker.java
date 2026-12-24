@@ -4,7 +4,6 @@ import org.springframework.cloud.client.ServiceInstance;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Requests this gateway has sent to each downstream instance and not yet finished. Written by
@@ -13,23 +12,19 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 class InFlightRequestTracker {
 
-    private final ConcurrentMap<String, AtomicInteger> inFlight = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, Integer> inFlight = new ConcurrentHashMap<>();
 
     void started(ServiceInstance instance) {
-        counter(instance).incrementAndGet();
+        inFlight.merge(key(instance), 1, Integer::sum);
     }
 
+    // Removes the entry with its last request, so instances that have left the registry are not kept forever.
     void finished(ServiceInstance instance) {
-        counter(instance).updateAndGet(current -> Math.max(0, current - 1));
+        inFlight.computeIfPresent(key(instance), (key, count) -> count > 1 ? count - 1 : null);
     }
 
     int inFlight(ServiceInstance instance) {
-        AtomicInteger counter = inFlight.get(key(instance));
-        return counter == null ? 0 : counter.get();
-    }
-
-    private AtomicInteger counter(ServiceInstance instance) {
-        return inFlight.computeIfAbsent(key(instance), key -> new AtomicInteger());
+        return inFlight.getOrDefault(key(instance), 0);
     }
 
     // Eureka always sets an instanceId; host:port covers discovery clients that do not.

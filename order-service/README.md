@@ -1,15 +1,16 @@
 # <span style="color:hsl(24,80%,58%)">order-service</span>
 
 <a id="table-of-contents"></a>
+
 ## <span style="color:hsl(201,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 🧭 [Overview and REST API](#overview)
 2. 🚀 [Run it](#run)
 3. 🗄️ [Persistence: Spring Data JDBC + Flyway](#persistence)
-4. ⚡ [Caching and the cache-refresh scheduler](#caching)
-5. 🔐 [Security](#security)
-6. 📊 [Actuator endpoints and Spring Boot Admin views](#actuator)
-7. ⏰ [Quartz demo job, file logging, `application.yml`](#quartz-logging-config)
+4. ⚡ [The cache, and the job that keeps it warm](#caching)
+5. 📞 [Calling user-service](#calling-user-service)
+6. 🔐 [Security and sessions](#security)
+7. 📊 [Health checks, metrics and jobs](#actuator)
 8. 🧪 [Tests](#tests)
 9. 🛠️ [Gotchas and troubleshooting](#gotchas)
 10. ❓ [Q&A](#qa)
@@ -20,198 +21,103 @@
     - 10.5 🔥🔥 [Add `POST /api/orders` that checks the user exists — design it for client retries, 3 instances with local caches and a flaky `user-service`](#qa-create-order-design)
     - 10.6 🔥🔥 [Turn `HeartbeatJob` into a nightly billing job that must run exactly once across 3 instances, survive a node crash mid-run and never double-bill](#qa-exactly-once-job)
 
-The `order-service` module of the Eureka discovery demo. It is the "kitchen sink"
-service: on top of the plain Eureka-client role shared with `user-service` and
-`product-service`, it has its own Postgres (via Docker Compose, like those two) and is
-the only module with a cache, a scheduler, JDBC-backed HTTP sessions and a
-service-to-service call. Repo-wide context (module list, run order, parent/BOM
-chain, SBA feature matrix) lives in the root [../README.md](../README.md); this
-file only covers what is specific to this module.
-
-> 🔒 ***HTTPS only*** on `:8082` (`server.ssl.bundle: ${app.tls.server-bundle}` → bundle `service-identity`); registers in Eureka as `https://127.0.0.1:8082`
-> (`secure-port-enabled`, `ip-address`), and calls the registry ([`EurekaClientTlsConfig`](src/main/java/com/learning/discovery/order/config/EurekaClientTlsConfig.java))
-> and `user-service` ([`LoadBalancerConfig`](src/main/java/com/learning/discovery/order/config/LoadBalancerConfig.java), `https://USER-SERVICE`)
-> over mutual TLS with its own certificate, `CN=order-service`, from the same bundle.
-> Callers authenticate with their own certificate too (mutual TLS, `server.ssl.client-auth: want`): [`ClientCertificateSubjectFilter`](src/main/java/com/learning/discovery/order/config/ClientCertificateSubjectFilter.java) allows the subjects in
-> `app.tls.client-cert.allowed-subjects` (`gateway-service`, `admin-server`), answers any other certificate with `403`, and lets certificate-less
-> callers (browser, curl) through to Basic/form login.
-> Run `./certs/generate-certs.sh` once; `curl` needs `--cacert certs/out/ca.crt`. Full guide: root [§9](../README.md#https).
+Serves orders from its own Postgres, on port 8082. It is the busiest of the three services: besides a database it has a
+cache, a scheduled job, browser sessions, and it is the only one that calls another service. This page covers those.
+What all services share (registry, passwords, certificates, build) is in the [root README](../README.md).
 
 <a id="overview"></a>
 
-<a id="1--overview-and-rest-api"></a>
 ## <span style="color:hsl(330,80%,58%)">1. 🧭 <a name="h-01-overview-and-rest-api"><img src="images/icons/heading/README/01-overview-and-rest-api.svg" height="36" align="middle" alt="Overview and REST API"></a></span>
 
-- ***Spring MVC (servlet) app on port 8082*** — `server.port: 8082`, registers with Eureka as `ORDER-SERVICE`
-  (`spring.application.name: order-service`, `prefer-ip-address: true`).
-- ***Stack (as of 2026)*** — Spring Boot 4.1 (`spring-boot-starter-webmvc`), Spring Cloud 2025.1 (Eureka client +
-  LoadBalancer), Java 25+ style entry point (package-private class with a non-public `static void main`), all versions
-  inherited from the parent chain described in [../README.md §2](../README.md#parent--bom-chain).
-- ***Needs Docker*** — Postgres is started by `spring-boot-docker-compose` from this
-  module's [docker-compose.yaml](docker-compose.yaml) (`user-service` and `product-service` do the same with their own
-  file).
+| Request                          | Returns                                                | Read from                                                        |
+|----------------------------------|--------------------------------------------------------|------------------------------------------------------------------|
+| `GET /api/orders`                | all orders                                             | always Postgres                                                  |
+| `GET /api/orders/{id}`           | one order, or `404`                                    | the [cache](#caching), then Postgres                             |
+| `GET /api/orders/{id}/with-user` | the order and the user who placed it                   | the same, plus a [call to `user-service`](#calling-user-service) |
 
-**Dependencies ([pom.xml](pom.xml)):**
+All three need the login. Errors come back as `application/problem+json`, the standard format for HTTP errors, from
+[`ApiExceptionHandler`](src/main/java/com/learning/discovery/order/controller/ApiExceptionHandler.java). The API can be
+tried in [Swagger UI](https://localhost:8082/swagger-ui.html).
 
-| Concern             | Dependency                                                                                                                                                          |
-|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Web / REST          | `spring-boot-starter-webmvc`, `springdoc-openapi-starter-webmvc-ui` (Swagger UI)                                                                                    |
-| Discovery           | `spring-cloud-starter-netflix-eureka-client`, `spring-cloud-starter-loadbalancer`                                                                                   |
-| Persistence         | `spring-boot-starter-data-jdbc`, `spring-boot-starter-flyway`, `flyway-database-postgresql`, `postgresql` (runtime)                                                 |
-| Local DB            | `spring-boot-docker-compose` (runtime, optional)                                                                                                                    |
-| Caching             | `spring-boot-starter-cache`, `caffeine`                                                                                                                             |
-| Security / sessions | `spring-boot-starter-security`, `spring-boot-starter-session-jdbc`                                                                                                  |
-| Ops                 | `spring-boot-starter-actuator`, `spring-boot-starter-quartz`, `jolokia-support-springboot` **2.6.3** (version from `learning-bom` 3.1.0, no `<version>` in the pom) |
-| Tracing             | `spring-boot-starter-opentelemetry` → OTLP to [../zipkin-server](../zipkin-server/README.md)                                                                        |
-| Boilerplate         | `lombok` (optional; `@Slf4j`)                                                                                                                                       |
-| Test                | `spring-boot-starter-webmvc-test`, `spring-boot-starter-security-test`, `spring-boot-testcontainers`, `testcontainers-junit-jupiter`, `testcontainers-postgresql`   |
-
-**REST API ([OrderController.java](src/main/java/com/learning/discovery/order/controller/OrderController.java)) — all
-require Basic auth:**
-
-| Method + path                    | Returns                         | Backed by                                               | Notes                                                                                |
-|----------------------------------|---------------------------------|---------------------------------------------------------|--------------------------------------------------------------------------------------|
-| `GET /api/orders`                | `List<Order>`                   | `OrderService.findAll()` → `OrderRepository.findAll()`  | ***Always hits Postgres*** — not cached                                              |
-| `GET /api/orders/{id}`           | `Order`                         | `OrderService.findById(id)` (`@Cacheable("orders")`)    | Unknown id → `ResponseStatusException(404, "Order {id} not found")` → `application/problem+json` (`ApiExceptionHandler`) |
-| `GET /api/orders/{id}/with-user` | `OrderWithUser { order, user }` | `getOrder(id)` + `UserClient.fetchUser(order.userId())` | Calls `user-service` ***directly*** (no gateway); `user` is `null` if the call fails |
-
-Records ([model/](src/main/java/com/learning/discovery/order/model/)):
+The data types are three records:
 
 ```java
-
 @Table("orders")
-public record Order(@Id Long id, Long userId, String product, int quantity) {
-}
+public record Order(@Id Long id, Long userId, String product, int quantity) {}
 
-public record UserSummary(Long id, String name, String email) {
-}
-
-public record OrderWithUser(Order order, UserSummary user) {
-}
+public record UserSummary(Long id, String name, String email) {}      // what user-service returns
+public record OrderWithUser(Order order, UserSummary user) {}         // the answer of /with-user
 ```
 
-**How `/with-user` reaches
-`user-service` ([UserClient.java](src/main/java/com/learning/discovery/order/client/UserClient.java), [LoadBalancerConfig.java](src/main/java/com/learning/discovery/order/config/LoadBalancerConfig.java)):**
+<details><summary>Dependencies (as of 2026)</summary>
 
-- ***`http://USER-SERVICE` is a Eureka service id, not a host*** — the injected `RestClient.Builder` is `@LoadBalanced`,
-  so Spring Cloud LoadBalancer resolves `USER-SERVICE` against the local Eureka registry cache and picks a live instance
-  (round-robin by default).
-- ***Basic auth on every call*** — `defaultHeaders(h -> h.setBasicAuth(user, pass))` with the same
-  `spring.security.user.*` credentials, because `user-service` is secured with the same shared user.
-- ***Graceful fallback*** — `fetchUser` catches `RestClientException` (connection refused, timeout, 4xx/5xx) and returns
-  `Optional.empty()`; the controller turns that into `"user": null` with HTTP 200 instead of failing the whole request.
-- ***Two `RestClient.Builder` beans*** — a `@Primary` unqualified one and a `@LoadBalanced` one. The `@Primary` one
-  exists because Eureka's own `DiscoveryClient` looks up an unqualified `RestClient.Builder`; if it got the
-  load-balanced one, its registration calls to `localhost:8761` would be routed through the load balancer and never
-  succeed.
-- ***Bounded timeouts on both builders*** — `JdkClientHttpRequestFactory` with 5 s connect and 30 s read timeout; the
-  JDK client's default read timeout is infinite, so a hung upstream would otherwise pin a request thread.
+| For                 | Dependency in [pom.xml](pom.xml)                                                                                    |
+|---------------------|----------------------------------------------------------------------------------------------------------------------|
+| web                 | `spring-boot-starter-webmvc`, `springdoc-openapi-starter-webmvc-ui`                                                  |
+| registry            | `spring-cloud-starter-netflix-eureka-client`, `spring-cloud-starter-loadbalancer`                                    |
+| database            | `spring-boot-starter-data-jdbc`, `spring-boot-starter-flyway`, `flyway-database-postgresql`, `postgresql`            |
+| local database      | `spring-boot-docker-compose` (optional)                                                                              |
+| cache               | `spring-boot-starter-cache`, `caffeine`                                                                              |
+| login and sessions  | `spring-boot-starter-security`, `spring-boot-starter-session-jdbc`                                                   |
+| operations          | `spring-boot-starter-actuator`, `spring-boot-starter-quartz`, `spring-boot-starter-opentelemetry`, `jolokia-support-springboot` |
+| tests               | `spring-boot-starter-webmvc-test`, `spring-boot-starter-security-test`, `spring-boot-testcontainers`, `testcontainers-postgresql` |
 
-```bash
-export CURL_CA_BUNDLE=certs/out/ca.crt   # dev CA: registry, order, product serve HTTPS (root README §9)
-curl -u admin:admin https://localhost:8082/api/orders/101/with-user
-# {"order":{"id":101,"userId":1,"product":"Keyboard","quantity":1},
-#  "user":{"id":1,"name":"...","email":"..."}}     <- "user":null if user-service is down
-```
+Spring Boot 4.1.2 and Spring Cloud 2025.1.4; all versions [come from the parent](../README.md#parent--bom-chain).
 
-- ***Swagger UI*** — https://localhost:8082/swagger-ui.html, spec at `/v3/api-docs` (both public).
-- ***Banner*** — [banner.txt](src/main/resources/banner.txt) prints an ASCII "ORDER SVC" plus project metadata and the
-  Swagger URL.
+</details>
 
 <a id="run"></a>
 
-<a id="2--run-it"></a>
 ## <span style="color:hsl(96,80%,45%)">2. 🚀 <a name="h-02-run-it"><img src="images/icons/heading/README/02-run-it.svg" height="36" align="middle" alt="Run it"></a></span>
 
-- ***Docker must be running*** — on startup `spring-boot-docker-compose` runs `docker compose up`
-  on [docker-compose.yaml](docker-compose.yaml), waits for Postgres, and ***builds the datasource URL/credentials
-  itself*** from the running container; those connection details win over the `spring.datasource.*` fallback in
-  [application.yml](src/main/resources/application.yml) (`DB_URL`/`DB_USER`/`DB_PASSWORD`, default
-  `localhost:5433/orders`), which only matters for `java -jar`, where the optional compose support isn't packaged.
-- ***Postgres 18 on host port 5433*** — DB/user/password all `orders`; `5433:5432` so it does not clash with another
-  local Postgres on 5432.
-- ***Start Eureka first*** (see [../README.md §3](../README.md#run-order)) — order-service runs without it, but logs
-  registration errors and `/with-user` cannot resolve `USER-SERVICE`.
+Docker must be running. Start the registry first, and `user-service` if you want `/with-user` to find someone:
 
 ```bash
 # from the repo root
 mvn -pl eureka-server spring-boot:run -Dspring-boot.run.profiles=peer1 &
-mvn -pl eureka-server spring-boot:run -Dspring-boot.run.profiles=peer2 &   # once peer1 is up; peer3 optional
-mvn -pl user-service  spring-boot:run &     # only needed for /with-user
+mvn -pl user-service  spring-boot:run &
 mvn -pl order-service spring-boot:run
-```
 
-**Where the compose file lives and how Boot finds it:**
-
-- ***It sits in this module*** ([docker-compose.yaml](docker-compose.yaml)), but the working directory is the repo root:
-  IntelliJ run configurations use the project root, and the [pom.xml](pom.xml) pins `spring-boot-maven-plugin`'s
-  `<workingDirectory>${maven.multiModuleProjectDirectory}</workingDirectory>` so `mvn -pl order-service spring-boot:run`
-  matches.
-- So [application.yml](src/main/resources/application.yml) sets
-  `spring.docker.compose.file: order-service/docker-compose.yaml` (relative to the root). `user-service` and
-  `product-service` do the same with their own files.
-- `name: order-db` gives it its own Compose project, so it never touches the other modules' Postgres containers.
-- Side effect: the log file `logs/order-service.log` is written relative to the working directory (repo root when run
-  from Maven/IDE; `order-service/logs/` when tests run inside the module).
-
-**Credentials:**
-
-| Variable            | Default | Used for                                                                                                            |
-|---------------------|---------|---------------------------------------------------------------------------------------------------------------------|
-| `ACTUATOR_USER`     | `admin` | `spring.security.user.name` — API, actuator, Eureka registration URL, SBA metadata, outbound call to `user-service` |
-| `ACTUATOR_PASSWORD` | `admin` | `spring.security.user.password` — same places                                                                       |
-
-```bash
-export CURL_CA_BUNDLE=certs/out/ca.crt   # dev CA: registry, order, product serve HTTPS (root README §9)
-curl -u admin:admin https://localhost:8082/api/orders
+export CURL_CA_BUNDLE=certs/out/ca.crt
 curl -u admin:admin https://localhost:8082/api/orders/104
 curl -u admin:admin https://localhost:8082/api/orders/101/with-user
-curl                https://localhost:8082/actuator/health          # public
-curl -u admin:admin https://localhost:8082/actuator/caches
-curl -u admin:admin https://localhost:8082/actuator/scheduledtasks
-curl -u admin:admin https://localhost:8082/actuator/flyway
+curl https://localhost:8082/actuator/health          # public
 ```
 
-**Stopping the database:**
+### The database starts by itself
 
-- ***Boot's default lifecycle is start-and-stop*** — the container is stopped (not removed) when the app shuts down, and
-  reused on the next start.
-- To remove it completely, from the repo root:
+When the service starts, `spring-boot-docker-compose` runs [docker-compose.yaml](docker-compose.yaml), waits for
+Postgres 18 and reads the address and login from the running container. That's why there is no database URL to
+configure. When the service stops, the container stops too, and is reused next time.
 
-```bash
-docker compose -f order-service/docker-compose.yaml down   # removes the postgres container; Flyway re-creates + re-seeds on next start
-```
+- **Port 5433** on the host, so it doesn't collide with a local Postgres on 5432. Database, user and password are all
+  `orders`.
+- **To start over with fresh data:** `docker compose -f order-service/docker-compose.yaml down`. Flyway creates and
+  fills the tables again at the next start.
+- **With `java -jar`** nothing starts the container, because the jar doesn't contain that library. The service then uses
+  `DB_URL`, `DB_USER` and `DB_PASSWORD`, which default to the same database on port 5433.
 
-- ***Stale-container / port 5433 gotcha*** — if some other container already publishes host port 5433 (e.g. an older
-  Postgres started from a different directory, which Compose treats as a different project), `docker compose up` fails
-  with `Bind for 0.0.0.0:5433 failed: port is already allocated`. Find and remove it:
-
-```bash
-docker ps --filter publish=5433
-docker rm -f <container-id>
-```
+The path to the compose file, `order-service/docker-compose.yaml`, is relative to the **repo root**. The `pom.xml` sets
+that as the working directory for `spring-boot:run`, and IDE run configurations use it anyway. The log file
+`logs/order-service.log` lands there as well.
 
 <a id="persistence"></a>
 
-<a id="3--persistence-spring-data-jdbc--flyway"></a>
 ## <span style="color:hsl(270,80%,62%)">3. 🗄️ <a name="h-03-persistence-spring-data-jdbc-flyway"><img src="images/icons/heading/README/03-persistence-spring-data-jdbc-flyway.svg" height="36" align="middle" alt="Persistence: Spring Data JDBC + Flyway"></a></span>
 
-- ***Spring Data JDBC, not JPA*** — no Hibernate, no lazy loading, no dirty checking; an immutable `record` maps
-  straight onto a row.
-- ***`@Table("orders")`*** — `ORDER` is a reserved SQL word, so the table is plural; columns follow the default
-  snake-case naming (`userId` → `user_id`).
-- ***[OrderRepository.java](src/main/java/com/learning/discovery/order/repository/OrderRepository.java)*** —
-  `interface OrderRepository extends ListCrudRepository<Order, Long>`, no custom queries; `findAll()` returns a `List`.
-- ***Flyway owns the schema*** — runs [db/migration](src/main/resources/db/migration/) on startup, before any repository
-  or session use; visible in `/actuator/flyway`.
+Spring Data JDBC is the small brother of JPA. A row becomes a record and that's it: no Hibernate, no lazy loading, no
+tracking of changes. `OrderRepository` extends `ListCrudRepository<Order, Long>` and has no methods of its own.
 
-| Migration                                                                        | What it does                                                                                                                                                                        |
-|----------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [V1__create_orders.sql](src/main/resources/db/migration/V1__create_orders.sql)   | `orders(id BIGINT PK, user_id BIGINT NOT NULL, product VARCHAR(100) NOT NULL, quantity INT NOT NULL CHECK (quantity > 0))` — ids are assigned by the seed, no sequence              |
-| [V2__seed_orders.sql](src/main/resources/db/migration/V2__seed_orders.sql)       | Inserts the 6 demo orders below                                                                                                                                                     |
-| [V3__spring_session.sql](src/main/resources/db/migration/V3__spring_session.sql) | `SPRING_SESSION` + `SPRING_SESSION_ATTRIBUTES` tables and indexes, copied from spring-session-jdbc's `schema-postgresql.sql` (hence `spring.session.jdbc.initialize-schema: never`) |
+The table is called `orders`, in the plural, because `ORDER` is a reserved word in SQL. Column names follow from the
+field names: `userId` becomes `user_id`.
 
-**Seed data (V2):**
+**Flyway owns the tables.** It runs these files once each, in order, before the application touches the database:
+
+| Migration                                                                        | What it does                                                                                                  |
+|----------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
+| [V1__create_orders.sql](src/main/resources/db/migration/V1__create_orders.sql)   | creates `orders`, with a check that `quantity` is above 0; ids are given by hand, there is no sequence         |
+| [V2__seed_orders.sql](src/main/resources/db/migration/V2__seed_orders.sql)       | inserts the six orders below                                                                                  |
+| [V3__spring_session.sql](src/main/resources/db/migration/V3__spring_session.sql) | creates the tables for [browser sessions](#security), copied from Spring Session; that's why `spring.session.jdbc.initialize-schema` is `never` |
 
 | id  | user_id | product  | quantity |
 |-----|---------|----------|----------|
@@ -222,88 +128,113 @@ docker rm -f <container-id>
 | 105 | 2       | Headset  | 2        |
 | 106 | 3       | Webcam   | 1        |
 
-`user_id` 1–3 line up with the users served by `user-service`, which is what makes `/with-user` return a populated
-`user`.
+The users 1 to 3 exist in `user-service`, so `/with-user` finds them.
 
 <a id="caching"></a>
 
-<a id="4--caching-and-the-cache-refresh-scheduler"></a>
-## <span style="color:hsl(48,85%,50%)">4. ⚡ <a name="h-04-caching-and-the-cache-refresh-scheduler"><img src="images/icons/heading/README/04-caching-and-the-cache-refresh-scheduler.svg" height="36" align="middle" alt="Caching and the cache-refresh scheduler"></a></span>
+## <span style="color:hsl(48,85%,50%)">4. ⚡ <a name="h-04-the-cache-and-the-job-that-keeps-it-warm"><img src="images/icons/heading/README/04-the-cache-and-the-job-that-keeps-it-warm.svg" height="36" align="middle" alt="The cache, and the job that keeps it warm"></a></span>
 
-**Cache configuration ([application.yml](src/main/resources/application.yml)):**
-
-```yaml
-spring:
-  cache:
-    type: caffeine
-    cache-names: orders
-    caffeine:
-      spec: maximumSize=1000,expireAfterWrite=10m,recordStats
-```
-
-| Spec part              | Effect                                                                                              |
-|------------------------|-----------------------------------------------------------------------------------------------------|
-| `maximumSize=1000`     | Size-bounded; Caffeine evicts (W-TinyLFU) beyond 1000 entries                                       |
-| `expireAfterWrite=10m` | ***Every key expires 10 minutes after it was last written***                                        |
-| `recordStats`          | Hit/miss/eviction counters → `cache.gets`, `cache.puts`, `cache.evictions` … in `/actuator/metrics` |
-
-**Read path — [OrderService.java](src/main/java/com/learning/discovery/order/service/OrderService.java):**
-
-- ***`@Cacheable(cacheNames = "orders", unless = "#result == null")` on `findById(Long id)`*** — key is the `id`; Spring
-  unwraps the `Optional`, so the cached value is the `Order` itself.
-- ***Misses are not cached*** — an unknown id yields an empty `Optional`, `#result` is `null`, so a 404 never poisons
-  the cache.
-- ***`findAll()` is not cached*** — `GET /api/orders` always queries Postgres.
-
-**Write
-path — [OrderCacheRefresher.java](src/main/java/com/learning/discovery/order/service/OrderCacheRefresher.java):**
-
-- ***`@Scheduled(fixedRateString = "${orders.cache.refresh-interval:5m}")`*** — `orders.cache.refresh-interval: 5m` in
-  `application.yml`, 5 m fallback in the annotation.
-- ***Warms the cache at startup*** — a `fixedRate` task with no initial delay fires as soon as the scheduler starts, so
-  the cache is full before the first request (the IT asserts order 104 is cached).
-- ***Loads every row and `put`s it under its id*** — the same key `@Cacheable` uses, so a later `GET /api/orders/{id}`
-  is a cache hit; logs `Refreshed 'orders' cache with N orders`.
-
-**5 m refresh vs 10 m TTL — what actually expires:**
-
-- ***Existing rows never expire*** — every 5 minutes each row is re-`put`, resetting its 10-minute write timer, so live
-  keys stay cached indefinitely.
-- ***Updated rows*** are stale for at most one refresh interval (≤ 5 min), then overwritten.
-- ***Deleted rows*** stop being re-put; their entry expires 10 minutes after the last refresh that saw them — gone
-  within two refresh cycles.
-- ***If the scheduler stops*** (or the interval is raised past 10 m), entries begin to expire and requests fall through
-  to Postgres via `@Cacheable`.
+Reading one order by its id is the most common request, and orders rarely change. So `order-service` keeps them in
+memory, in a Caffeine cache. There are two ways into it: a request that didn't find its order, and a job that loads all
+orders in advance.
 
 ```mermaid
 flowchart LR
-subgraph Request path
-C[GET /api/orders/id] --> S[OrderService.findById<br/>@Cacheable orders]
-S -->|hit|CA[(Caffeine 'orders'<br/>max 1000, TTL 10m)]
-S -->|miss|DB[(Postgres orders)]
-DB -->|row found: put|CA
-end
-subgraph Scheduler every 5m + at startup
-R[OrderCacheRefresher<br/>@Scheduled fixedRate] -->|findAll|DB
-R -->|put id - > Order<br/>resets TTL|CA
-end
+    G["GET /api/orders/{id}"] --> S["OrderService.findById"]
+    S -->|"1. look here first"| CA[("Caffeine cache")]
+    S -->|"2. only if not found"| DB[("Postgres")]
+    R["OrderCacheRefresher<br/>at startup, then every 5 min"] -->|"read all orders"| DB
+    R -->|"write each one, restart its 10 min"| CA
 ```
 
-**Why `@EnableCaching` / `@EnableScheduling` live
-in [CacheSchedulingConfig.java](src/main/java/com/learning/discovery/order/config/CacheSchedulingConfig.java):**
+**The request.** [`OrderService.findById`](src/main/java/com/learning/discovery/order/service/OrderService.java) is
+marked `@Cacheable`. Spring looks for the id in the cache first and calls the method only if it isn't there. An unknown
+id isn't stored, so an order that is added later is found right away. The list of all orders isn't cached at all.
 
-- ***`@WebMvcTest` slices don't load the cache auto-configuration*** — if `@EnableCaching` sat on
-  `OrderServiceApplication`, every slice test would fail looking for a `CacheManager`.
-- A separate `@Configuration` class is not picked up by the MVC slice, so the slice stays clean while the full app gets
-  both features.
+**The job.** [`OrderCacheRefresher`](src/main/java/com/learning/discovery/order/service/OrderCacheRefresher.java) reads
+every order from Postgres and puts it into the cache under its id. It runs at startup, so the first request is
+already fast, and then every 5 minutes (`orders.cache.refresh-interval`).
+
+The cache is configured in one line, `maximumSize=1000,expireAfterWrite=10m,recordStats`: at most 1000 entries, each
+gone 10 minutes after it was last written, with statistics.
+
+### Why refresh every 5 minutes if entries live for 10?
+
+Because each refresh restarts the 10 minutes. The two numbers together decide what happens to an order when it changes
+in the database:
+
+| The row …                 | … in the cache                                                                                |
+|---------------------------|-----------------------------------------------------------------------------------------------|
+| stays the same            | never expires, because it is written again every 5 minutes                                    |
+| is updated                | is out of date for at most 5 minutes                                                          |
+| is deleted                | isn't written again, and disappears 10 minutes after the last refresh that saw it             |
+| can't be read any more, because the job stopped | expires after 10 minutes; from then on requests go to Postgres          |
+
+This works for a small table. [Q2](#qa-refresher-at-scale) shows what happens with 5 million rows.
+
+### Why the annotations have a class of their own
+
+`@EnableCaching` and `@EnableScheduling` are on
+[`CacheSchedulingConfig`](src/main/java/com/learning/discovery/order/config/CacheSchedulingConfig.java), not on the
+application class. A `@WebMvcTest` reads the application class but creates no cache, so it would fail with "no
+`CacheManager`". It doesn't read other configuration classes, and that keeps the test small.
+
+<a id="calling-user-service"></a>
+
+## <span style="color:hsl(66,80%,50%)">5. 📞 <a name="h-05-calling-user-service"><img src="images/icons/heading/README/05-calling-user-service.svg" height="36" align="middle" alt="Calling user-service"></a></span>
+
+An order only knows a user **id**. For `/with-user`, `order-service` asks `user-service` for the name:
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant O as order-service
+    participant U as user-service
+    C->>O: GET /api/orders/101/with-user
+    O->>O: order 101 from the cache: userId 1
+    O->>O: find USER-SERVICE in the local copy of the registry
+    O->>U: GET /api/users/1
+    alt it answers
+        U-->>O: {id: 1, name: Alice, …}
+        O-->>C: 200 {order, user}
+    else no instance, refused, too slow, or an error
+        O->>O: log a warning
+        O-->>C: 200 {order, user: null}
+    end
+```
+
+[`UserClient`](src/main/java/com/learning/discovery/order/client/UserClient.java) calls
+`https://USER-SERVICE/api/users/{id}`. `USER-SERVICE` isn't a host but a name in the registry: the `@LoadBalanced`
+`RestClient` replaces it with an instance
+([how that works](../README.md#how-the-gateway-finds-services-via-eureka)). The call goes straight to the service, not
+through the gateway.
+
+**A missing user doesn't fail the order.** Whatever goes wrong, `fetchUser` logs `Could not fetch user 1 from
+user-service: …` and returns nothing, and the client gets `"user": null` with status `200`. It has to catch two kinds
+of exception for that: `RestClientException` when a call fails, and `IllegalStateException`, which the load balancer
+throws when no instance is registered.
+
+**How the client is built**, in
+[`LoadBalancerConfig`](src/main/java/com/learning/discovery/order/config/LoadBalancerConfig.java):
+
+- **Two builders.** One is `@LoadBalanced`, for `UserClient`. The other is plain and `@Primary`, because the Eureka
+  client needs an HTTP client too and must not get the load-balanced one
+  ([root FAQ 12.12](../README.md#faq-primary-restclient-builder)).
+- **Timeouts:** 5 seconds to connect, 30 seconds to read. Without them the JDK client waits forever. 30 seconds is
+  still long, and [root FAQ 12.11](../README.md#faq-slow-downstream-cascade) shows what a slow `user-service` does to
+  this service.
+- **Identity:** the call carries this service's certificate, `CN=order-service`, and the shared login.
+- **Tracing:** the builder has the `ObservationRegistry`, so the call shows up in Zipkin as part of the request.
 
 <a id="security"></a>
 
-<a id="5--security"></a>
-## <span style="color:hsl(0,80%,60%)">5. 🔐 <a name="h-05-security"><img src="images/icons/heading/README/05-security.svg" height="36" align="middle" alt="Security"></a></span>
+## <span style="color:hsl(0,80%,60%)">6. 🔐 <a name="h-06-security-and-sessions"><img src="images/icons/heading/README/06-security-and-sessions.svg" height="36" align="middle" alt="Security and sessions"></a></span>
 
-[SecurityConfig.java](src/main/java/com/learning/discovery/order/config/SecurityConfig.java) defines one
-`SecurityFilterChain` (the class is `public` so `@WebMvcTest` can `@Import` it):
+Certificates and passwords work as in every service ([root README](../README.md#security-and-sba-features)). A caller
+with a certificate must be `gateway-service` or `admin-server`. What is special here is the **login form**, which exists
+to show sessions.
+
+[SecurityConfig](src/main/java/com/learning/discovery/order/config/SecurityConfig.java) switches on both ways to log in:
 
 ```java
 http
@@ -316,96 +247,44 @@ http
     .build();
 ```
 
-- ***Single in-memory user*** from `spring.security.user.*` — `admin`/`admin` (overridable via `ACTUATOR_USER`/
-  `ACTUATOR_PASSWORD`), role `ACTUATOR`.
-- ***Permitted without auth*** — `/actuator/health/**`, `/actuator/info`, `/swagger-ui.html`, `/swagger-ui/**`,
-  `/v3/api-docs/**`, `/error`;
-  everything else (all `/api/**`, every other actuator endpoint, `/login` page aside) needs authentication.
-- ***HTTP Basic + form login side by side*** — API clients (e.g. `Accept: application/json`) get `401` with
-  `WWW-Authenticate: Basic`; a browser navigating to a protected page is redirected to the default `/login` form.
-- ***CSRF*** — ignored for `/api/**` (stateless API clients) and `/actuator/**` (SBA's POSTs for
-  shutdown/restart/refresh/env/loggers carry no token); still enforced for `/login` and `/logout` form posts (the
-  generated login page embeds the token).
+- **A program** sends its password with every request (HTTP Basic). No session is created. Without a password it gets
+  `401`.
+- **A browser** is sent to `/login`. After that a cookie identifies it, and the **session** behind the cookie remembers
+  who is logged in.
 
-**Spring Session JDBC:**
+CSRF protection guards the login form. It is off for `/api/**` and `/actuator/**`, whose callers have no token to send.
+[Q4](#qa-jdbc-session-cost) explains why that becomes a risk with the first `POST` endpoint.
 
-- ***`spring-boot-starter-session-jdbc` replaces the servlet `HttpSession` with rows in Postgres*** (`SPRING_SESSION`,
-  `SPRING_SESSION_ATTRIBUTES`, created by Flyway V3).
-- ***Basic-auth calls don't create sessions*** — Spring Security doesn't persist the context for Basic; ***log in
-  through https://localhost:8082/login*** in a browser to create one.
-- ***`/actuator/sessions` needs a `username` filter*** — `GET /actuator/sessions?username=admin`; SBA's Sessions view
-  searches the same way (type the username), and can delete a session (which logs that browser out).
-- Sessions survive an app restart because they live in the DB, not in memory.
+### Sessions in Postgres
 
-**Audit events:**
+Normally Tomcat keeps sessions in memory. `spring-boot-starter-session-jdbc` stores them in Postgres instead
+(`SPRING_SESSION`, from migration V3), so they survive a restart and could be shared by several instances.
 
-- [ActuatorConfig.java](src/main/java/com/learning/discovery/order/config/ActuatorConfig.java) registers an
-  `InMemoryAuditEventRepository`; with that bean present Boot's `AuthenticationAuditListener` records
-  `AUTHENTICATION_SUCCESS` / `AUTHENTICATION_FAILURE` (and authorization failures) for every login attempt, shown at
-  `/actuator/auditevents` / SBA "Audit Events".
+To see one, log in at https://localhost:8082/login, then ask for it by user name:
 
-**Outbound security** — Eureka registration uses `http://${user}:${pass}@…/eureka/` for each of the three registry
-nodes (`localhost:8761`, `127.0.0.1:8762`, `127.0.0.2:8763`), SBA reads
-`eureka.instance.metadata-map.user.name/user.password` to poll this instance's actuator, and `UserClient` sends Basic
-auth to `user-service`. Repo-wide picture: [../README.md §8](../README.md#security-and-sba-features).
+```bash
+curl -u admin:admin 'https://localhost:8082/actuator/sessions?username=admin'
+```
+
+The *Sessions* page in Spring Boot Admin does the same. Deleting a session there logs that browser out.
 
 <a id="actuator"></a>
 
-<a id="6--actuator-endpoints-and-spring-boot-admin-views"></a>
-## <span style="color:hsl(170,80%,45%)">6. 📊 <a name="h-06-actuator-endpoints-and-spring-boot-admin-views"><img src="images/icons/heading/README/06-actuator-endpoints-and-spring-boot-admin-views.svg" height="36" align="middle" alt="Actuator endpoints and Spring Boot Admin views"></a></span>
+## <span style="color:hsl(170,80%,45%)">7. 📊 <a name="h-07-health-checks-metrics-and-jobs"><img src="images/icons/heading/README/07-health-checks-metrics-and-jobs.svg" height="36" align="middle" alt="Health checks, metrics and jobs"></a></span>
 
-All endpoints below are exposed over HTTP via `management.endpoints.web.exposure.include` and (except health/info)
-require Basic auth. SBA (`admin-server`, port 8084) discovers this instance through Eureka and renders each one as a
-view (as of 2026, SBA 4.1).
+The [root README](../README.md#actuator-endpoints) lists the endpoints all modules share. `order-service` alone has
+`caches`, `scheduledtasks`, `sessions` and `flyway`, and it adds two health checks and two metrics of its own.
 
-| Endpoint                           | SBA view                                    | Backing config in this module                                                                                                                                                                                                            |
-|------------------------------------|---------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `health`                           | Details / Health                            | public; `show-details: always` (db, diskSpace, discoveryComposite, ping …)                                                                                                                                                               |
-| `info`                             | Details / Info                              | public                                                                                                                                                                                                                                   |
-| `metrics`                          | Metrics                                     | includes Caffeine `cache.*` metrics thanks to `recordStats`                                                                                                                                                                              |
-| `env` (GET + POST)                 | Environment (+ "Update")                    | `management.endpoint.env.post.enabled: true` (Spring Cloud Context)                                                                                                                                                                      |
-| `refresh`                          | Environment → "Refresh"                     | `access: unrestricted`; re-binds `@ConfigurationProperties` / `@RefreshScope` beans                                                                                                                                                      |
-| `restart`                          | "Restart" button                            | `access: unrestricted`; Spring Cloud Context restart endpoint                                                                                                                                                                            |
-| `shutdown`                         | "Shutdown" button                           | `access: unrestricted`                                                                                                                                                                                                                   |
-| `loggers`                          | Loggers                                     | change levels live                                                                                                                                                                                                                       |
-| `threaddump`                       | Thread Dump                                 | default                                                                                                                                                                                                                                  |
-| `heapdump`                         | Heap Dump                                   | `access: unrestricted` (Boot 3.5+ defaults to `none`)                                                                                                                                                                                    |
-| `mappings`, `beans`, `configprops` | Mappings / Beans / Configuration Properties | default                                                                                                                                                                                                                                  |
-| `caches`                           | Caches                                      | Caffeine `orders` cache (§4); can clear it from SBA                                                                                                                                                                                      |
-| `scheduledtasks`                   | Scheduled Tasks                             | `OrderCacheRefresher.refreshOrdersCache`, fixed rate 5 m                                                                                                                                                                                 |
-| `flyway`                           | Flyway                                      | migrations V1–V3 (§3)                                                                                                                                                                                                                    |
-| `sessions`                         | Sessions                                    | Spring Session JDBC; search by username                                                                                                                                                                                                  |
-| `logfile`                          | Logfile                                     | `logging.file.name: logs/${spring.application.name}.log`                                                                                                                                                                                 |
-| `httpexchanges`                    | HTTP Exchanges                              | `InMemoryHttpExchangeRepository` bean (last 100 requests) in [ActuatorConfig.java](src/main/java/com/learning/discovery/order/config/ActuatorConfig.java)                                                                                |
-| `auditevents`                      | Audit Events                                | `InMemoryAuditEventRepository` bean + Spring Security login events                                                                                                                                                                       |
-| `startup`                          | Startup                                     | `BufferingApplicationStartup(2048)` set in `main()` of [OrderServiceApplication.java](src/main/java/com/learning/discovery/order/OrderServiceApplication.java) — ***only present when started via `main`***, absent in `@SpringBootTest` |
-| `sbom`                             | SBOM                                        | `META-INF/sbom/application.cdx.json` from the root pom's `cyclonedx-maven-plugin`                                                                                                                                                        |
-| `quartz`                           | Quartz                                      | `HeartbeatJob` in group `demo` (§7)                                                                                                                                                                                                      |
-| `jolokia`                          | JMX                                         | `jolokia-support-springboot` 2.6.3 (servlet only)                                                                                                                                                                                        |
+**Health checks** (`/actuator/health`):
 
-- ***`httpexchanges` and `auditevents` stay disabled without a repository bean*** — that is the only
-  reason [ActuatorConfig.java](src/main/java/com/learning/discovery/order/config/ActuatorConfig.java) exists.
-- ***`shutdown`, `restart`, `env` POST, `refresh` and `jolokia` mutate the running app*** — acceptable here behind Basic
-  auth on localhost; never expose them publicly.
+- `ordersCache` is `UP` once the cache is filled, with the number of entries and the time of the last refresh.
+- `userService` shows how many instances of `user-service` are registered.
 
-### <span style="color:hsl(20,80%,58%)">Health, info, tags and custom metrics</span>
+Both report `UNKNOWN` when there is nothing to show, never `DOWN`. The service still works without a cache and without
+`user-service`, so neither may mark it as broken. **Postgres is different:** it is part of `/actuator/health/readiness`,
+and without it the service isn't ready. [Q3](#qa-postgres-outage-readiness) discusses whether that is a good idea.
 
-- ***Custom health indicators*** (Details → Health):
-    - `ordersCache`
-      ([OrdersCacheHealthIndicator.java](src/main/java/com/learning/discovery/order/service/OrdersCacheHealthIndicator.java)) —
-      UP with `entries`, `lastRefresh`, `lastRefreshCount`; UNKNOWN before the first refresh or when empty.
-    - `userService`
-      ([UserServiceHealthIndicator.java](src/main/java/com/learning/discovery/order/client/UserServiceHealthIndicator.java)) —
-      user-service instance count + URLs from Eureka; UNKNOWN (never DOWN) when none, because `/with-user` degrades
-      gracefully.
-- ***Probes*** — `management.endpoint.health.probes.enabled: true` adds `/actuator/health/liveness` and
-  `/actuator/health/readiness` (public); readiness here = `readinessState,db`, so the instance isn't ready without
-  Postgres.
-- ***Info*** — `info.app.*` (name, description, tier, environment) plus the `java`, `os`, `process` contributors →
-  Details → Info.
-- ***Tags*** — `eureka.instance.metadata-map.tags.environment` (`APP_ENV`, default `local`) and `tags.tier: backend` →
-  badges in SBA's application list.
-- ***Custom metrics*** (Metrics → pick name):
+**Metrics** (`/actuator/metrics/{name}`):
 
 | Metric                                       | Type                     | Meaning                                                           |
 |----------------------------------------------|--------------------------|-------------------------------------------------------------------|
@@ -413,101 +292,25 @@ view (as of 2026, SBA 4.1).
 | `orders.db.reads{op=findAll\|findById}`      | Counter                  | reads that reached Postgres — `findById` only counts cache misses |
 | `cache.gets{result=hit\|miss}`, `cache.size` | Caffeine (`recordStats`) | built-in cache statistics                                         |
 
+Compare `orders.db.reads` for `findById` with the number of requests to see how well the cache works.
+
 <a id="quartz-logging-config"></a>
 
-<a id="7--quartz-demo-job-file-logging-applicationyml"></a>
-## <span style="color:hsl(300,70%,60%)">7. ⏰ <a name="h-07-quartz-demo-job-file-logging-application-yml"><img src="images/icons/heading/README/07-quartz-demo-job-file-logging-application-yml.svg" height="36" align="middle" alt="Quartz demo job, file logging, application.yml"></a></span>
-
-**Quartz ([job/](src/main/java/com/learning/discovery/order/job/)):**
-
-- ***[HeartbeatJob.java](src/main/java/com/learning/discovery/order/job/HeartbeatJob.java)*** — a `QuartzJobBean` that
-  logs `Heartbeat from order-service, next fire at …`.
-- ***[QuartzJobConfig.java](src/main/java/com/learning/discovery/order/job/QuartzJobConfig.java)*** — `JobDetail`
-  `demo.heartbeatJob` (`storeDurably()`, description "Logs a heartbeat line every minute") and `Trigger`
-  `demo.heartbeatTrigger` with `SimpleScheduleBuilder.repeatMinutelyForever()`. Boot's Quartz auto-config registers both
-  beans with the scheduler.
-- ***In-memory job store*** — `spring.quartz.job-store-type: memory`; nothing in Postgres, state resets on restart.
-- ***Two schedulers, on purpose*** — Spring's `@Scheduled` drives the cache refresher (`scheduledtasks` endpoint);
-  Quartz drives the heartbeat (`quartz` endpoint, can be paused/triggered from SBA).
-
-**File logging** — `logging.file.name: logs/order-service.log` (relative to the working directory, see §2) turns on
-`/actuator/logfile`; console logging is unchanged.
-
-**Annotated [application.yml](src/main/resources/application.yml) (abridged):**
-
-```yaml
-spring:
-  application:
-    name: order-service              # Eureka service id ORDER-SERVICE, log file name
-  docker.compose.file: order-service/docker-compose.yaml   # wires the datasource from the running container
-  datasource:                        # fallback for java -jar (compose support not packaged)
-    url: ${DB_URL:jdbc:postgresql://localhost:5433/orders}
-  cache:
-    type: caffeine
-    cache-names: orders
-    caffeine:
-      spec: maximumSize=1000,expireAfterWrite=10m,recordStats
-  security:
-    user:
-      name: ${ACTUATOR_USER:admin}
-      password: ${ACTUATOR_PASSWORD:admin}
-      roles: ACTUATOR
-  session:
-    jdbc:
-      initialize-schema: never       # Flyway V3 owns the session tables
-  quartz:
-    job-store-type: memory
-
-orders:
-  cache:
-    refresh-interval: 5m             # OrderCacheRefresher fixed rate
-
-server:
-  port: 8082
-
-eureka:
-  server:
-    instances: [ localhost:8761, 127.0.0.1:8762, 127.0.0.2:8763 ]   # registry nodes, same list in every module
-  client:
-    service-url:
-      defaultZone: http://${…}@${eureka.server.instances[0]}/eureka/,http://${…}@${eureka.server.instances[1]}/eureka/,http://${…}@${eureka.server.instances[2]}/eureka/
-  instance:
-    lease-renewal-interval-in-seconds: 10      # heartbeat every 10 s (default 30)
-    lease-expiration-duration-in-seconds: 30   # (default 90)
-    prefer-ip-address: true
-    metadata-map: # SBA uses these to authenticate its actuator polling
-      user.name: ${spring.security.user.name}
-      user.password: ${spring.security.user.password}
-
-logging:
-  file:
-    name: logs/${spring.application.name}.log
-
-management:
-  endpoints.web.exposure.include: [ health, info, env, metrics, loggers, threaddump, heapdump,
-                                    mappings, beans, configprops, caches, scheduledtasks, flyway, logfile, shutdown, restart,
-                                    refresh, httpexchanges, startup, auditevents, sbom, quartz, jolokia, sessions ]
-  endpoint:
-    shutdown.access: unrestricted
-    restart.access: unrestricted
-    refresh.access: unrestricted
-    env.post.enabled: true
-    health.show-details: always
-    heapdump.access: unrestricted
-```
+**Two schedulers, on purpose.** Spring's `@Scheduled` runs the cache refresh and appears under `scheduledtasks`. Quartz
+runs [`HeartbeatJob`](src/main/java/com/learning/discovery/order/job/HeartbeatJob.java), which logs one line a minute
+and appears under `quartz`, where it can be paused or started by hand. Its schedule is kept in memory, so every
+instance runs it. [Q6](#qa-exactly-once-job) shows what a real job would need.
 
 <a id="tests"></a>
 
-<a id="8--tests"></a>
 ## <span style="color:hsl(140,70%,45%)">8. 🧪 <a name="h-08-tests"><img src="images/icons/heading/README/08-tests.svg" height="36" align="middle" alt="Tests"></a></span>
 
-Both test classes run with `@ActiveProfiles("test")`; [application-test.yml](src/test/resources/application-test.yml)
-sets `eureka.client.enabled: false` so no Eureka server is needed. Run with `mvn -pl order-service verify` (surefire
-runs `*Test`, failsafe runs `*IT`).
+```bash
+mvn -pl order-service verify      # needs Docker for the integration test, but no registry
+```
 
-**Unit — [OrderControllerTest.java](src/test/java/com/learning/discovery/order/controller/OrderControllerTest.java)**
-(`@WebMvcTest(OrderController.class)` + `@Import(SecurityConfig.class)` + `@WithMockUser`; `OrderService` and
-`UserClient` are `@MockitoBean`s, no DB, no Docker):
+**[`OrderControllerTest`](src/test/java/com/learning/discovery/order/controller/OrderControllerTest.java)** starts only
+the web layer, with the real security rules. The service and `UserClient` are mocks:
 
 | Test                                                        | Checks                                                                        |
 |-------------------------------------------------------------|-------------------------------------------------------------------------------|
@@ -520,10 +323,14 @@ runs `*Test`, failsafe runs `*IT`).
 | `getOrdersWithoutCredentialsReturns401`                     | `@WithAnonymousUser` + `Accept: application/json` → 401                       |
 | `unexpectedExceptionReturns500ProblemDetailWithoutStackTrace` | `fetchUser` throws → 500 ProblemDetail with a generic `detail`, no internals |
 
-**Integration — [OrderServiceApplicationIT.java](src/test/java/com/learning/discovery/order/OrderServiceApplicationIT.java)**
-(`@SpringBootTest(RANDOM_PORT)` + `RestTestClient`; ***Testcontainers `postgres:18`*** with `@ServiceConnection`, so
-Flyway V1–V3 run against a throwaway DB; Boot skips docker-compose support in tests, so the compose file is not used;
-Docker still required):
+**[`UserClientTest`](src/test/java/com/learning/discovery/order/client/UserClientTest.java)** runs the real load
+balancer against a registry without any `user-service`, and expects "no user" instead of an exception.
+
+**[`ClientCertificateSubjectFilterTests`](src/test/java/com/learning/discovery/order/config/ClientCertificateSubjectFilterTests.java)**
+check who may call: an allowed certificate, a wrong one, and none.
+
+**[`OrderServiceApplicationIT`](src/test/java/com/learning/discovery/order/OrderServiceApplicationIT.java)** starts the
+whole service with a throwaway Postgres from Testcontainers, so the Flyway migrations are tested too:
 
 | Test                                         | Checks                                                                                                                                                                   |
 |----------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -544,7 +351,6 @@ Docker still required):
 
 <a id="gotchas"></a>
 
-<a id="9--gotchas-and-troubleshooting"></a>
 ## <span style="color:hsl(220,80%,62%)">9. 🛠️ <a name="h-09-gotchas-and-troubleshooting"><img src="images/icons/heading/README/09-gotchas-and-troubleshooting.svg" height="36" align="middle" alt="Gotchas and troubleshooting"></a></span>
 
 | Symptom                                                                           | Cause                                                                                                                                            | Fix                                                                                                                      |
@@ -554,139 +360,33 @@ Docker still required):
 | `No host port mapping found` / datasource not configured                          | The compose service publishes no host port, so Boot can't build a JDBC URL                                                                       | Keep `ports: - "5433:5432"` in [docker-compose.yaml](docker-compose.yaml)                                                |
 | Startup fails connecting to Docker                                                | Docker daemon not running                                                                                                                        | Start Docker; under `spring-boot:run`/IDE compose support aborts startup — the `DB_URL` fallback only applies to `java -jar` |
 | `401` on `/api/**` or actuator                                                    | Missing/wrong Basic credentials, or `ACTUATOR_USER/PASSWORD` set differently in this process vs. the caller                                      | `curl -u admin:admin …`; keep the env vars identical across all modules                                                  |
-| `/with-user` returns `"user": null`                                               | `user-service` down, not yet registered/fetched by Eureka (registry cache lag ~30 s), or rejected the credentials                                | Start `user-service`, wait for it in the Eureka dashboard, check its logs                                                |
-| SBA Sessions view empty                                                           | Only Basic-auth traffic so far — Basic creates no session                                                                                        | Log in at https://localhost:8082/login,then search username `admin`                                                      |
+| `/with-user` returns `"user": null`                                               | `user-service` is down, not yet known to this service (up to a minute after it starts), or rejected the credentials                              | Look for `Could not fetch user …` in the log: the message says which it was                                                |
+| SBA Sessions view empty                                                           | Only Basic-auth traffic so far — Basic creates no session                                                                                        | Log in at https://localhost:8082/login, then search username `admin`                                                      |
 | SBA has no Startup view in tests                                                  | `BufferingApplicationStartup` is only set in `main()`                                                                                            | Expected                                                                                                                 |
 | Changed `orders.cache.refresh-interval` + `/actuator/refresh`, interval unchanged | `@Scheduled(fixedRateString=…)` is resolved once when the task is registered; refresh only re-binds `@ConfigurationProperties` / `@RefreshScope` | Restart the app (SBA "Restart" works)                                                                                    |
 | Deleted a row but `GET /api/orders/{id}` still returns it                         | Cache entry lives until its 10 m TTL after the last refresh                                                                                      | Wait ≤ 10 min, or clear the `orders` cache via SBA / `DELETE /actuator/caches/orders`                                    |
 
 <a id="qa"></a>
 
-<a id="10--qa"></a>
 ## <span style="color:hsl(350,80%,62%)">10. ❓ <a name="h-10-q-a"><img src="images/icons/heading/README/10-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-sba-call-options"></a>
 
 **Q1. What are the different ways Spring Boot Admin can call `order-service`, and what does `order-service` need for each?**
 
-- ***SBA always pulls.*** admin-server polls `/actuator/health` (every 10 s), reads `/actuator/info`, and proxies every
-  UI view through itself (`/instances/{id}/actuator/**`), so the browser never calls `order-service` directly.
-- ***Two choices vary:*** how SBA *learns* the actuator URL (A) and how it *authenticates* the call (B).
+Spring Boot Admin always pulls: `admin-server` calls the actuator of `order-service`, never the other way round. The
+ways differ in how it finds the address and how it logs in.
 
-***A. How SBA finds `order-service`***
+- **Address:** from Eureka (used here), from the service itself (SBA client), from a fixed list, or from Kubernetes.
+- **Login:** Basic with credentials from the registry (used here), Basic with credentials kept in `admin-server`, an
+  OAuth2 token, an API key, a client certificate (used here as well), or the network alone.
 
-| # | Way                                       | Who knows the URL                     | Used here |
-|---|-------------------------------------------|---------------------------------------|-----------|
-| 1 | Eureka discovery                          | Eureka registry, read by admin-server | **yes**   |
-| 2 | SBA client (push)                         | `order-service` registers itself with SBA   | no        |
-| 3 | Static list (`SimpleDiscoveryClient`)     | admin-server's `application.yml`      | no        |
-| 4 | Kubernetes discovery                      | Kubernetes API (Services/Endpoints)   | no        |
+For the way used here, `order-service` needs three things: its credentials in the Eureka metadata (`user.name`,
+`user.password`), the endpoints listed in `management.endpoints.web.exposure.include`, and
+`CN=admin-server,OU=learning-spring-cloud` among the allowed certificate subjects.
 
-**A1. Eureka discovery (current setup).** No SBA dependency in `order-service`; SBA turns each Eureka instance into an SBA
-instance.
-
-```yaml
-# order-service/src/main/resources/application.yml
-eureka:
-  client:
-    service-url:
-      defaultZone: http://admin:admin@localhost:8761/eureka/,http://admin:admin@127.0.0.1:8762/eureka/,http://admin:admin@127.0.0.2:8763/eureka/
-  instance:
-    prefer-ip-address: true            # SBA calls the address registered here, it must be reachable
-    metadata-map:
-      user.name: ${spring.security.user.name}         # Basic credentials SBA sends (see B1)
-      user.password: ${spring.security.user.password}
-      tags.tier: backend                              # badge in SBA
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info, env, metrics, loggers  # ... whatever SBA views you want
-```
-
-Extra metadata SBA reads when actuator isn't on the defaults:
-
-| Metadata key              | Set it when                                                                                           |
-|---------------------------|-------------------------------------------------------------------------------------------------------|
-| `management.port`         | actuator runs on its own `management.server.port` (Spring Cloud Netflix adds this one automatically)  |
-| `management.context-path` | actuator isn't under `/actuator` (`management.endpoints.web.base-path`)                               |
-| `management.address`      | actuator listens on a different host/IP than the app                                                  |
-| `management.scheme`       | actuator uses another scheme than the app (e.g. `https`)                                              |
-| `health.path`             | health isn't at `<context-path>/health`                                                               |
-
-**A2. SBA client (push).** `order-service` POSTs its own URLs to admin-server at startup and DELETEs on shutdown. Useful
-without a registry.
-
-```xml
-<dependency>
-    <groupId>de.codecentric</groupId>
-    <artifactId>spring-boot-admin-starter-client</artifactId>
-</dependency>
-```
-
-```yaml
-spring:
-  boot:
-    admin:
-      client:
-        url: https://localhost:8084               # where admin-server is (HTTPS)
-        username: ${ACTUATOR_USER:admin}          # credentials FOR admin-server (POST /instances)
-        password: ${ACTUATOR_PASSWORD:admin}
-        instance:
-          prefer-ip: true                         # register the IP instead of the hostname
-          # service-base-url: http://order-service.example:8082   # override when the auto-detected URL is unreachable (NAT, containers)
-          metadata:
-            user.name: ${spring.security.user.name}       # credentials SBA sends BACK to order-service's actuator
-            user.password: ${spring.security.user.password}
-```
-
-- admin-server must permit `POST /instances` with Basic and exclude it from CSRF.
-- Don't combine with A1: the same app shows up twice (one entry per source).
-
-**A3. Static list on admin-server.** `order-service` needs nothing SBA-specific, only exposed and secured actuator; its URL
-and credentials live in admin-server's config:
-
-```yaml
-# admin-server/src/main/resources/application.yml
-spring:
-  cloud:
-    discovery:
-      client:
-        simple:
-          instances:
-            order-service:
-              - uri: https://localhost:8082
-                metadata:
-                  user.name: admin
-                  user.password: admin
-```
-
-- No health-based registration: a stopped instance stays listed as `OFFLINE` until you edit the list.
-
-**A4. Kubernetes.** admin-server uses `spring-cloud-starter-kubernetes-client` instead of Eureka. `order-service` needs a
-Kubernetes `Service`; name a separate actuator port `management` in the Service's ports, and put `user.name` /
-`tags.*` style keys in the Service's labels/annotations (Spring Cloud Kubernetes copies them into the instance metadata).
-
-***B. How SBA authenticates to `order-service`'s actuator***
-
-| #  | Method                     | `order-service` side                                                                      | admin-server side                                                                                                                                   |
-|----|----------------------------|-------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| B1 | Basic, per-instance        | `httpBasic()` on actuator + metadata `user.name` / `user.password` (**used here**)  | `spring.boot.admin.instance-auth.enabled: true` (default)                                                                                           |
-| B2 | Basic, per-service         | `httpBasic()` only, no credentials in metadata                                      | `spring.boot.admin.instance-auth.service-map.<registered-name>.user-name` / `.user-password`                                                        |
-| B3 | Basic, one shared login    | `httpBasic()` only                                                                  | `spring.boot.admin.instance-auth.default-user-name` / `.default-password`                                                                           |
-| B4 | OAuth2 bearer token        | `spring-boot-starter-oauth2-resource-server`, actuator requires e.g. `SCOPE_actuator` | `client_credentials` client + `InstanceExchangeFilterFunction`, see [admin-server Q7](../admin-server/README.md#qa-basic-ui-oauth-backend)           |
-| B5 | Custom header / API key    | a filter that checks e.g. `X-Api-Key` on `/actuator/**`                             | a `ReactiveHttpHeadersProvider` (or `HttpHeadersProvider`) bean returning that header                                                               |
-| B6 | mutual TLS (**used here too**, on top of B1) | `server.ssl.client-auth: want` + `ClientCertificateSubjectFilter` allow-listing `CN=admin-server`; registered https | `spring.http.clients.ssl.bundle` with a key store (admin-server's `service-identity` bundle) |
-| B7 | network only (no auth)     | `permitAll()` on `/actuator/**`, ideally on an internal-only `management.server.port` | nothing                                                                                                                                      |
-
-- ***B1–B3 are tried in that order*** — SBA's `BasicAuthHttpHeaderProvider` uses metadata first, then `service-map`,
-  then the default credentials. Metadata also accepts `user-name` / `user-password` or `username` / `userpassword`.
-- ***Credentials in metadata are visible*** to anyone who can read the Eureka registry (`/eureka/apps`); B2/B3 keep
-  them only on admin-server, B4 removes shared passwords entirely.
-- ***POSTs need CSRF off for actuator*** — SBA's Environment update, Refresh, Restart and Shutdown send no CSRF token,
-  hence `csrf.ignoringRequestMatchers("/actuator/**")` in this module's `SecurityConfig`.
-- ***Public paths*** — `/actuator/health/**` and `/actuator/info` are `permitAll()` here, so status still shows even
-  with wrong credentials; the other views then fail with `401`.
+[Ways for Spring Boot Admin to call a service](../docs/spring-boot-admin-connection.md) compares all of them, with the
+configuration for each side.
 
 <a id="qa-refresher-at-scale"></a>
 
@@ -694,7 +394,7 @@ Kubernetes `Service`; name a separate actuator port `management` in the Service'
 the hit rate with `maximumSize=1000`?**
 
 - ***Every 5 minutes it loads the whole table into memory to fill a cache that holds 0.02 % of it.*** The refresh
-  ([§4](#caching)) is `orderRepository.findAll()` (a fully materialised `List`), followed by one `put` per row.
+  ([section 4](#caching)) is `orderRepository.findAll()` (a fully materialised `List`), followed by one `put` per row.
 - ***Heap*** — two full copies at once:
   - ***pgjdbc buffers the whole result set*** by default. It only streams with a cursor when autocommit is off and
     a fetch size is set, and neither is true here.
@@ -765,7 +465,7 @@ in the readiness group?**
 
 - ***Every request from a logged-in browser becomes database traffic on the same Postgres and pool as the orders.***
   Spring Session reads the session row and its attributes, then writes `LAST_ACCESS_TIME` / `EXPIRY_TIME` back
-  ([§5](#security)).
+  ([section 6](#security)).
 - ***Costs***:
   - ***Per request*** — a SELECT (session + attributes) and an UPDATE. 1,000 active browser users at 1 req/s means
     roughly 2,000 extra statements/s, all through Hikari's default pool of 10 connections that orders also use. When

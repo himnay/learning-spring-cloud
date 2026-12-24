@@ -53,7 +53,6 @@ app:
   security:
     public-paths: # reachable without auth; everything else needs Basic/form login
       - "/actuator/health/**"
-      - "/actuator/health"
       - "/actuator/info"
       - "/error"
 
@@ -62,7 +61,7 @@ eureka:
   datacenter: ${EUREKA_DATACENTER:TX}      # dashboard header "Data center" (default: default)
   instance:
     lease-renewal-interval-in-seconds: 10      # heartbeat every 10 s (default 30)
-    lease-expiration-duration-in-seconds: 30   # evicted 30 s after the last heartbeat (default 90)
+    lease-expiration-duration-in-seconds: 30   # Eureka counts this twice: a crashed instance is gone 60-90 s after its last heartbeat (default 90)
     secure-port-enabled: true        # registered as https://<hostname>:<port>; SBA polls it over TLS
     non-secure-port-enabled: false
     metadata-map:

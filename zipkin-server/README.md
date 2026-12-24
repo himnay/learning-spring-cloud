@@ -1,12 +1,13 @@
 # <span style="color:hsl(13,80%,58%)">zipkin-server</span>
 
 <a id="table-of-contents"></a>
+
 ## <span style="color:hsl(151,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
-1. 🔭 [How spans get here](#how-spans-get-here)
-2. 📦 [Why this module has no parent and runs Boot 3.5](#no-parent-boot-35)
-3. ⚙️ [Configuration](#configuration)
-4. 🚀 [Run](#run)
+1. 🔭 [How traces get here](#how-spans-get-here)
+2. 🚀 [Run](#run)
+3. 📦 [Why this module has no parent and runs Boot 3.5](#no-parent-boot-35)
+4. ⚙️ [Configuration](#configuration)
 5. 🧪 [Tests](#tests)
 6. ⚠️ [Gotchas](#gotchas)
 7. ❓ [Q&A](#qa)
@@ -16,13 +17,16 @@
     - 7.4 🔥🔥 [50 services, 5k req/s: keep every failed or slow (> 2 s) trace, but only ~1 % of the rest — design the pipeline](#qa-tail-sampling-pipeline)
     - 7.5 🔥🔥 [This module pins Boot 3.5, escapes the repo's BOM and relies on Zipkin's internal `@EnableZipkinServer` — as the architect, what are the risks and what is your plan?](#qa-boot35-internal-api-risk)
 
-Distributed tracing backend for the service-discovery demo: a Spring Boot module, like `eureka-server`,
-that runs the Zipkin server through `@EnableZipkinServer`, with an OTLP/HTTP receiver so the services
-can export straight to it. No Docker. See the root [../README.md](../README.md) for the whole picture.
+One request can pass through three services, and each of them writes its own log. To see where the time went, you need
+the whole story in one place. That is a **trace**: a list of **spans**, one for each step, such as "the gateway calls
+`order-service`, 12 ms". [Zipkin](https://zipkin.io) collects the spans, puts them together and draws them.
+
+This module runs the Zipkin server as a Spring Boot application, so the whole demo starts with Maven and Zipkin needs no
+Docker. The [root README](../README.md) shows where it fits.
 
 <a id="how-spans-get-here"></a>
 
-## <span style="color:hsl(151,80%,58%)"><a name="h-00-how-spans-get-here"><img src="images/icons/heading/README/00-how-spans-get-here.svg" height="36" align="middle" alt="How spans get here"></a></span>
+## <span style="color:hsl(151,80%,58%)">1. 🔭 <a name="h-01-how-traces-get-here"><img src="images/icons/heading/README/01-how-traces-get-here.svg" height="36" align="middle" alt="How traces get here"></a></span>
 
 ```mermaid
 flowchart LR
@@ -33,94 +37,115 @@ flowchart LR
     ZIP["zipkin-server :9411<br/>/v1/traces (OTLP) · /api/v2/** · UI /zipkin<br/>in-memory storage"] -- " register " --> EUR["eureka-server :8761"]
 ```
 
-- ***Services speak OpenTelemetry*** — `gateway-service`, `user-service`, `order-service` and `product-service`
-  have `spring-boot-starter-opentelemetry` (Micrometer Tracing + OTel bridge + OTLP exporter) and export to
-  `management.opentelemetry.tracing.export.otlp.endpoint` = `http://localhost:9411/v1/traces`
-  (override with `OTLP_TRACES_ENDPOINT`).
-- ***Zipkin takes OTLP itself*** — [`zipkin-module-otel`](https://github.com/openzipkin-contrib/zipkin-otel)
-  adds the `/v1/traces` receiver on the same port as the UI and API, and converts OTLP spans to Zipkin's model.
-  No OpenTelemetry Collector in between.
-- ***Propagation*** — W3C `traceparent`. The gateway's routed calls and order-service's load-balanced
-  `RestClient` (`LoadBalancerConfig` sets the `ObservationRegistry`) send it, so
-  `GET /api/orders/101/with-user` through the gateway is one trace across three services.
-- ***Sampling 100 %*** — `management.tracing.sampling.probability: 1.0` (Boot's default is 0.1).
-- ***Noise filtered*** — each service's `TracingConfig` drops `/actuator/**` (Spring Boot Admin polling),
-  `/eureka/**` client calls (heartbeats) and Spring Security's per-filter spans.
-- ***Log correlation*** — Boot adds `[traceId-spanId]` to the services' log lines; grep a trace id from Zipkin in
-  `logs/*.log`.
-- ***Tests*** — the services set `management.tracing.export.enabled: false` in `application-test.yml`.
+**Every service records its own spans.** The gateway and the three services have `spring-boot-starter-opentelemetry`. It
+measures each incoming and outgoing request and sends the result to `http://localhost:9411/v1/traces`
+(`OTLP_TRACES_ENDPOINT` changes the address). They do this in the background, so a request never waits for Zipkin.
 
-<a id="no-parent-boot-35"></a>
+**A header ties them together.** With each call a service sends `traceparent`, which contains the ID of the trace. The
+next service continues that trace instead of starting its own. This is why `GET /api/orders/101/with-user` through the
+gateway is a single trace across three services.
 
-<a id="why-this-module-has-no-parent-and-runs-boot-35"></a>
-## <span style="color:hsl(288,80%,58%)"><a name="h-00-why-this-module-has-no-parent-and-runs-boot-3-5"><img src="images/icons/heading/README/00-why-this-module-has-no-parent-and-runs-boot-3-5.svg" height="36" align="middle" alt="Why this module has no parent and runs Boot 3.5"></a></span>
+**OTLP is the language.** It is the protocol of OpenTelemetry, and Zipkin doesn't speak it by itself.
+[`zipkin-module-otel`](https://github.com/openzipkin-contrib/zipkin-otel) adds a receiver for it, on the same port as the
+UI. The services don't know that Zipkin is at the other end, so another tool could take its place.
 
-| Fact                                                                                                                                                                                                      | Consequence                                                                                                                                                      |
-|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `@EnableZipkinServer` from `io.zipkin.java:zipkin-server` was last released as 2.12.9 (2019, Boot 2.1)                                                                                                    | Not usable on Boot 4 / Java 27                                                                                                                                   |
-| Current `io.zipkin:zipkin-server` 3.6.1 is built on ***Spring Boot 3.5.12*** + Armeria; it still has `zipkin2.server.internal.EnableZipkinServer` (internal package: Zipkin supports only its own server) | This module uses that annotation and copies `zipkin.server.ZipkinServer`'s bootstrap                                                                             |
-| On Boot 4.1 it fails at startup: `ClassNotFoundException: org.springframework.boot.web.server.Compression` (moved by Boot 4's modularization)                                                             | No `<parent>`: the repo's chain (super-pom → Boot 4.1) and `learning-bom` (imports `spring-boot-dependencies` 4.1) would override Zipkin's Boot 3.5 dependencies |
-| No Zipkin server BOM/starter exists (only client BOMs: `brave-bom`, `zipkin-reporter-bom`)                                                                                                                | [pom.xml](pom.xml) lists 3 artifacts: `zipkin-server`, `zipkin-lens` (UI), `zipkin-module-otel`; the rest is transitive                                          |
+**What is recorded.** Every request, because `management.tracing.sampling.probability` is `1.0`; the default would be one
+in ten. Each service's `TracingConfig` leaves out the noise: actuator calls, heartbeats to the registry, and the
+individual filters of Spring Security.
 
-Compiled for ***Java 27*** (`maven.compiler.release`), runs on the same JDK as the other modules. Still listed
-in the root `<modules>`, so `mvn verify` builds and tests it.
-
-<a id="configuration"></a>
-
-## <span style="color:hsl(66,80%,50%)"><a name="h-00-configuration"><img src="images/icons/heading/README/00-configuration.svg" height="36" align="middle" alt="Configuration"></a></span>
-
-Zipkin disables Boot auto-configuration and reads `zipkin-server*.yml` (`spring.config.name=zipkin-server`):
-
-| File                                                                        | From                                                        | Content                                                                                  |
-|-----------------------------------------------------------------------------|-------------------------------------------------------------|------------------------------------------------------------------------------------------|
-| [zipkin-server.yml](src/main/resources/zipkin-server.yml)                   | this module, ***shadows*** the one in the zipkin-server jar | `spring.profiles.include: shared, otel, learning` — later profiles override earlier ones |
-| `zipkin-server-shared.yml`                                                  | zipkin-server jar                                           | every setting and its env var (`QUERY_PORT`, `STORAGE_TYPE`, `EUREKA_SERVICE_URL`, ...)  |
-| `zipkin-server-otel.yml`                                                    | zipkin-module-otel jar                                      | registers the OTLP/HTTP collector                                                        |
-| [zipkin-server-learning.yml](src/main/resources/zipkin-server-learning.yml) | this module                                                 | Eureka: `http://admin:admin@localhost:8761/eureka`, app name `zipkin-server`             |
+**From a trace to the logs.** Boot writes `[traceId-spanId]` into each log line. Copy a trace ID from Zipkin and search
+for it in `logs/*.log`.
 
 <a id="run"></a>
 
-## <span style="color:hsl(256,80%,58%)"><a name="h-00-run"><img src="images/icons/heading/README/00-run.svg" height="36" align="middle" alt="Run"></a></span>
+## <span style="color:hsl(256,80%,58%)">2. 🚀 <a name="h-02-run"><img src="images/icons/heading/README/02-run.svg" height="36" align="middle" alt="Run"></a></span>
 
 ```bash
 mvn -pl zipkin-server spring-boot:run      # or: java -jar zipkin-server/target/zipkin-server-0.0.1-SNAPSHOT.jar
 ```
 
-- UI: http://localhost:9411 (redirects to `/zipkin/`), health: http://localhost:9411/health
-- Registers in Eureka as `ZIPKIN-SERVER` if `eureka-server` is up; otherwise logs a warning and keeps running.
-- Start order does not matter: services started before Zipkin only drop the spans they could not export.
+The UI is at http://localhost:9411, the health check at http://localhost:9411/health. Now send a request through three
+services, wait five seconds, and press ***Run Query***:
 
 ```bash
 curl -u admin:admin localhost:8080/api/orders/101/with-user
 ```
 
-Expected trace (***Run Query*** in the UI): `gateway-service` server + client span → `order-service`
-`http get /api/orders/{id}/with-user` → `order-service` client span → `user-service` `http get /api/users/{id}`.
+The trace has five spans: the gateway receives the request and calls `order-service`; `order-service` receives it and
+calls `user-service`; `user-service` receives it.
+
+**When to start it.** For the traces it doesn't matter. Services that start earlier lose the spans they can't send, and
+nothing else. For its entry in Eureka it does: Zipkin tries three times to register when it starts, and then gives up. So
+start the registry first if you want to see `ZIPKIN-SERVER` on the Eureka dashboard.
+
+**It is missing in Spring Boot Admin.** Zipkin registers its host name, not its service name, as the name to be looked up
+by. A search for `ZIPKIN-SERVER` therefore finds no instance.
+
+<a id="no-parent-boot-35"></a>
+<a id="why-this-module-has-no-parent-and-runs-boot-35"></a>
+
+## <span style="color:hsl(288,80%,58%)">3. 📦 <a name="h-03-why-this-module-has-no-parent-and-runs-boot-3-5"><img src="images/icons/heading/README/03-why-this-module-has-no-parent-and-runs-boot-3-5.svg" height="36" align="middle" alt="Why this module has no parent and runs Boot 3.5"></a></span>
+
+All other modules inherit Spring Boot 4.1 from the parent. Zipkin's server can't run on it. The current version, 3.6.1,
+is built on **Spring Boot 3.5.12** and the web server Armeria. On Boot 4.1 it stops at startup with
+`ClassNotFoundException: org.springframework.boot.web.server.Compression`, because Boot 4 moved that class.
+
+A `<parent>` would replace Zipkin's libraries with the newer ones, so this module has none. Its [pom.xml](pom.xml) names
+three artifacts, and the rest follows from them: `zipkin-server`, `zipkin-lens` (the UI) and `zipkin-module-otel`. The
+module is still part of the root build and runs on Java 27 like the others.
+
+**The bootstrap is borrowed.** There is no official way to put Zipkin into your own application any more. The public
+annotation `@EnableZipkinServer` was last released in 2019, for Boot 2.1. This module uses the one of the same name in
+`zipkin2.server.internal`, a package Zipkin keeps for itself, and copies what Zipkin's own `main` class does.
+[Q5](#qa-boot35-internal-api-risk) weighs the risk.
+
+<a id="configuration"></a>
+
+## <span style="color:hsl(66,80%,50%)">4. ⚙️ <a name="h-04-configuration"><img src="images/icons/heading/README/04-configuration.svg" height="36" align="middle" alt="Configuration"></a></span>
+
+There is no `application.yml` here. Zipkin reads files called `zipkin-server*.yml`, and the later ones in this table win:
+
+| File                                                                        | Comes from                    | Content                                                                                 |
+|-----------------------------------------------------------------------------|-------------------------------|-----------------------------------------------------------------------------------------|
+| [zipkin-server.yml](src/main/resources/zipkin-server.yml)                   | this module, instead of the one in Zipkin's jar | only the list of the other three: `shared, otel, learning`           |
+| `zipkin-server-shared.yml`                                                  | the `zipkin-server` jar       | every setting, with its environment variable (`QUERY_PORT`, `STORAGE_TYPE`, …)          |
+| `zipkin-server-otel.yml`                                                    | the `zipkin-module-otel` jar  | switches the OTLP receiver on                                                           |
+| [zipkin-server-learning.yml](src/main/resources/zipkin-server-learning.yml) | this module                   | the registry: `https://admin:admin@localhost:8761/eureka`, name `zipkin-server`         |
+
+**One registry node only.** Zipkin accepts a single URL, so it registers with `peer1`, which tells the other nodes.
+
+**HTTPS to the registry.** Zipkin has no setting for certificates.
+[`DevCaTrust`](src/main/java/com/learning/discovery/zipkin/DevCaTrust.java) therefore makes our own CA the default trust
+store of the whole process. Zipkin sends no certificate of its own; the registry accepts it with the password alone.
+Zipkin's own port, 9411, is plain HTTP.
 
 <a id="tests"></a>
 
-## <span style="color:hsl(171,80%,58%)"><a name="h-00-tests"><img src="images/icons/heading/README/00-tests.svg" height="36" align="middle" alt="Tests"></a></span>
+## <span style="color:hsl(171,80%,58%)">5. 🧪 <a name="h-05-tests"><img src="images/icons/heading/README/05-tests.svg" height="36" align="middle" alt="Tests"></a></span>
 
-[ZipkinServerApplicationIT](src/test/java/com/learning/discovery/zipkin/ZipkinServerApplicationIT.java) boots
-the server the way `main()` does (`QUERY_PORT=0`, Eureka off), posts an OTLP protobuf span to `/v1/traces`
-and reads it back from `/api/v2/trace/{id}` in Zipkin format; also checks `/health` and the UI.
+```bash
+mvn -pl zipkin-server verify      # needs neither Docker nor a registry
+```
+
+[ZipkinServerApplicationIT](src/test/java/com/learning/discovery/zipkin/ZipkinServerApplicationIT.java) starts the server
+as `main()` does, on a random port. It sends one span to `/v1/traces` and reads it back from `/api/v2/trace/{id}`. It also
+checks `/health` and the UI. The other services switch the export off in their tests.
 
 <a id="gotchas"></a>
 
-## <span style="color:hsl(220,80%,62%)"><a name="h-00-gotchas"><img src="images/icons/heading/README/00-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
+## <span style="color:hsl(220,80%,62%)">6. ⚠️ <a name="h-06-gotchas"><img src="images/icons/heading/README/06-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
 
 | Symptom                                                         | Cause                                                                                    | Fix                                                                                                     |
 |-----------------------------------------------------------------|------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | `Failed to export spans ... Connection refused` in service logs | zipkin-server not running                                                                | Start it; the services keep working without it                                                          |
 | Zipkin empty right after a request                              | Boot batches spans (5 s schedule delay)                                                  | Wait a few seconds, re-run the query                                                                    |
 | Order and user spans in separate traces                         | A `RestClient`/`WebClient` built without an `ObservationRegistry` sends no `traceparent` | Use Boot's builder, or set `.observationRegistry(..)` like `order-service`                              |
-| `Failed to register ... to Eureka`                              | eureka-server down                                                                       | Harmless; set `DISCOVERY_EUREKA_ENABLED=false` to stop trying                                           |
+| `Failed to register ... to Eureka`                              | the registry (`peer1`) was not running when Zipkin started                                   | Start the registry, then restart Zipkin; or set `DISCOVERY_EUREKA_ENABLED=false` to stop trying. Traces work either way |
 | Traces gone after restart                                       | in-memory storage                                                                        | Expected for the demo; `STORAGE_TYPE=elasticsearch`/`cassandra3`/`mysql` need the optional storage jars |
 
 <a id="qa"></a>
 
-<a id="-qa"></a>
-## <span style="color:hsl(339,80%,58%)">❓ <a name="h-00-q-a"><img src="images/icons/heading/README/00-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
+## <span style="color:hsl(339,80%,58%)">7. ❓ <a name="h-07-q-a"><img src="images/icons/heading/README/07-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-sampling-memory-capacity"></a>
 

@@ -7,7 +7,7 @@ import org.springframework.http.client.observation.ClientRequestObservationConte
 import org.springframework.http.server.reactive.observation.ServerRequestObservationContext;
 
 // Keeps Zipkin readable: Spring Boot Admin polls /actuator/** every few seconds and the Eureka client
-// heartbeats every 30 s, so without this each poll/heartbeat would be a trace of its own. Spring
+// heartbeats every 10 s, so without this each poll/heartbeat would be a trace of its own. Spring
 // Security's per-filter observations are dropped too. Routed /api/** calls keep their server span plus
 // the gateway's client span to the downstream instance, which carries the traceparent header.
 @Configuration(proxyBeanMethods = false)

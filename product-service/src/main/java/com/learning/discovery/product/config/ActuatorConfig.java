@@ -10,14 +10,14 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 class ActuatorConfig {
 
+    // backs /actuator/auditevents (login success/failure events)
     @Bean
-        // backs /actuator/auditevents (login success/failure events)
     AuditEventRepository auditEventRepository() {
         return new InMemoryAuditEventRepository();
     }
 
+    // backs /actuator/httpexchanges
     @Bean
-        // backs /actuator/httpexchanges
     HttpExchangeRepository httpExchangeRepository() {
         return new InMemoryHttpExchangeRepository();
     }

@@ -8,7 +8,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Dashboard and registry API behind HTTP Basic (clients use http://admin:admin@host:8761/eureka/);
+ * Dashboard and registry API behind HTTP Basic (clients use https://admin:admin@host:8761/eureka/);
  * health/info stay public for probes. CSRF is off for /eureka/** because Eureka clients
  * POST/PUT/DELETE registrations without a token, and for /actuator/** so SBA can invoke endpoints.
  */

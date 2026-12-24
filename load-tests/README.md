@@ -1,6 +1,7 @@
-# load-tests
+# <span style="color:hsl(24,80%,58%)">load-tests</span>
 
 <a id="table-of-contents"></a>
+
 ## <span style="color:hsl(151,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 📥 [Install k6 (once)](#install-k6)
@@ -12,13 +13,14 @@
     - 3.4 🔥🔥 [Use this harness to find the stack's capacity limit and its first bottleneck — design the experiment](#qa-capacity-experiment)
     - 3.5 🔥🔥 [Turn the "Eureka failover test" into a rigorous resilience test: kill a `user-service` instance mid-run — what do you expect, and what are the pass/fail criteria?](#qa-resilience-under-load)
 
-[Grafana k6](https://grafana.com/docs/k6/latest/) scripts against `gateway-service` (:8080). Every request goes
-gateway → Eureka lookup (`lb://`) → backend, and `/api/orders/{id}/with-user` adds an order-service → user-service hop.
+A script for [Grafana k6](https://grafana.com/docs/k6/latest/) that sends requests to the gateway, like many users at
+once, and tells you whether the answers were right and fast enough. Everything goes through `gateway-service`, so one run
+exercises the routing, the registry lookup and all three services.
 
 <a id="install-k6"></a>
-
 <a id="install-k6-once"></a>
-## <a name="h-00-install-k6-once"><img src="images/icons/heading/README/00-install-k6-once.svg" height="36" align="middle" alt="Install k6 (once)"></a>
+
+## <span style="color:hsl(96,80%,45%)">1. 📥 <a name="h-01-install-k6-once"><img src="images/icons/heading/README/01-install-k6-once.svg" height="36" align="middle" alt="Install k6 (once)"></a></span>
 
 ```bash
 # Linux x86_64, no sudo: binary into ~/.local/bin (already on PATH)
@@ -30,9 +32,9 @@ k6 version
 
 <a id="run"></a>
 
-## <a name="h-00-run"><img src="images/icons/heading/README/00-run.svg" height="36" align="middle" alt="Run"></a>
+## <span style="color:hsl(201,80%,58%)">2. 🚀 <a name="h-02-run"><img src="images/icons/heading/README/02-run.svg" height="36" align="middle" alt="Run"></a></span>
 
-Start the stack first (root [Run order](../README.md#run-order)).
+[Start the stack](../README.md#run-order) first.
 
 ```bash
 k6 run load-tests/gateway.js                     # smoke: 1 VU, 30 s
@@ -41,24 +43,29 @@ k6 run -e PROFILE=stress load-tests/gateway.js   # up to 100 VUs, ~3.5 min
 k6 run -e BASE_URL=http://localhost:8080 -e ACTUATOR_USER=ops -e ACTUATOR_PASSWORD=s3cret load-tests/gateway.js
 ```
 
+A **VU** is a virtual user: it sends its requests one after another, waits a second, and starts again.
+
 | Profile           | VUs                   | Duration |
 |-------------------|-----------------------|----------|
 | `smoke` (default) | 1                     | 30 s     |
 | `load`            | ramp 0 → 20 → 0       | 2 min    |
 | `stress`          | ramp 0 → 50 → 100 → 0 | 3.5 min  |
 
-- ***Thresholds*** — the run fails (non-zero exit) if errors ≥ 1 %, p95 latency ≥ 500 ms, or checks pass < 99 %.
-- ***Endpoints*** — `GET /api/users`, `/api/users/{id}`, `/api/products`, `/api/orders`, `/api/orders/{id}/with-user`
-  (order IDs 101–106, user IDs 1–5 from the seed data); each iteration then sleeps 1 s.
-- ***Watch it live*** — Zipkin (http://localhost:9411) shows the traces, Spring Boot Admin (https://localhost:8084) the
-  metrics; add `--out web-dashboard` for k6's own live dashboard at http://localhost:5665.
-- ***Eureka failover test*** — run `PROFILE=load` and stop one eureka node mid-run: requests keep succeeding because
-  clients serve from their cached registry and fail over to another node.
+**What one round does:** `GET /api/users`, `/api/users/{id}`, `/api/products`, `/api/orders` and `/api/orders/{id}/with-user`,
+with IDs from the seed data.
+
+**When a run fails:** if 1 % or more of the requests fail, if the 95th percentile is 500 ms or slower, or if 1 % or more of the
+checks fail. k6 then exits with an error code, so a build can notice.
+
+**Watch it live:** Zipkin (http://localhost:9411) shows the traces and Spring Boot Admin (https://localhost:8084) the
+metrics. With `--out web-dashboard`, k6 has a dashboard of its own at http://localhost:5665.
+
+**Try a failure:** run `PROFILE=load` and stop one registry node in the middle. The requests keep succeeding, because the
+callers use their local copy of the registry and move on to another node.
 
 <a id="qa"></a>
 
-<a id="-qa"></a>
-## <span style="color:hsl(31,80%,58%)">❓ <a name="h-00-q-a"><img src="images/icons/heading/README/00-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
+## <span style="color:hsl(31,80%,58%)">3. ❓ <a name="h-03-q-a"><img src="images/icons/heading/README/03-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-closed-vs-open-model"></a>
 
@@ -67,12 +74,12 @@ test hide a latency regression?**
 
 - ***The rate is not fixed: it falls as the system slows down, because each VU waits for its responses before
   sending more.*** That is a closed model; real users arriving from the internet behave like an open model.
-- ***Arithmetic*** — one iteration = 6 sequential requests + 1 s sleep, so
+- ***Arithmetic*** — one iteration = 5 sequential requests + 1 s sleep, so
 
 ```text
-req/s = VUs × 6 / (6 × latency + 1 s)
-latency  10 ms → 100 × 6 / 1.06 s ≈ 566 req/s
-latency 500 ms → 100 × 6 / 4.00 s ≈ 150 req/s
+req/s = VUs × 5 / (5 × latency + 1 s)
+latency  10 ms → 100 × 5 / 1.05 s ≈ 476 req/s
+latency 500 ms → 100 × 5 / 3.50 s ≈ 143 req/s
 ```
 
 - ***Why it hides regressions*** — when the stack slows down, k6 automatically sends less: the server gets relief
@@ -100,8 +107,8 @@ export const options = {
 the aggregate thresholds hide?**
 
 - ***Because the check only looks at the status code, and `order-service` degrades gracefully*** — `UserClient`
-  catches the `RestClientException` and the endpoint answers `200` with `"user": null`. The run stays green while the
-  feature is broken.
+  turns every failed call into "no user", and the endpoint answers `200` with `"user": null`. Only a warning in the log
+  tells. The run stays green while the feature is broken.
 - ***Check the body, not just the status***:
 
 ```javascript
@@ -111,8 +118,8 @@ check(withUser, {
 });
 ```
 
-- ***Aggregate thresholds hide per-endpoint regressions*** — `http_req_duration: p(95)<500` is computed over all six
-  requests. `/with-user` (two hops) can triple its latency while the five cheaper calls keep the global p95 green.
+- ***Aggregate thresholds hide per-endpoint regressions*** — `http_req_duration: p(95)<500` is computed over all five
+  requests. `/with-user` (two hops) can triple its latency while the four cheaper calls keep the global p95 green.
   Thresholds per tagged endpoint fix that:
 
 ```javascript

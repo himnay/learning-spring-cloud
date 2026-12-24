@@ -74,7 +74,7 @@ eureka:
       defaultZone: https://${spring.security.user.name}:${spring.security.user.password}@${eureka.server.instances[0]}/eureka/,https://${spring.security.user.name}:${spring.security.user.password}@${eureka.server.instances[1]}/eureka/,https://${spring.security.user.name}:${spring.security.user.password}@${eureka.server.instances[2]}/eureka/
   instance:
     lease-renewal-interval-in-seconds: 10      # heartbeat every 10 s (default 30)
-    lease-expiration-duration-in-seconds: 30   # evicted 30 s after the last heartbeat (default 90)
+    lease-expiration-duration-in-seconds: 30   # Eureka counts this twice: a crashed instance is gone 60-90 s after its last heartbeat (default 90)
     prefer-ip-address: true
     # registered as https://127.0.0.1:<port>: callers (gateway, SBA) build the URL from these, and verify the host
     # against the certificate SAN (localhost, 127.0.0.1, 127.0.0.2). Without ip-address the LAN IP is registered.

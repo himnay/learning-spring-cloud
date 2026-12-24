@@ -32,7 +32,7 @@ spring:
         webflux:
           httpclient:
             ssl:
-              ssl-bundle: ${app.tls.client-bundle}   # lb:// picks https for instances registered secure (order, product)
+              ssl-bundle: ${app.tls.client-bundle}   # lb:// picks https for instances registered secure (user, order, product)
           # Authorization header is forwarded to downstream as-is (no RemoveRequestHeader filter) —
           # user/order/product services require the same Basic creds the client sent to the gateway.
           routes:
@@ -88,7 +88,7 @@ app:
       user-service: round-robin         # Spring Cloud RoundRobinLoadBalancer: instances in turn
       order-service: random             # Spring Cloud RandomLoadBalancer
       product-service: least-in-flight  # custom: fewest requests in flight; other custom value: weighted (eureka.instance.metadata-map.weight)
-  tls: # SSL bundle names, declared once here; server.ssl, HTTP clients and the Eureka TLS beans all reference these
+  tls: # SSL bundle names, declared once here; the HTTP client and the Eureka TLS bean reference it (the gateway itself serves plain HTTP)
     client-bundle: service-identity   # outbound: certificate sent when a server asks for one + CA that servers must chain to
   security:
     public-paths: # reachable without auth; everything else needs Basic/form login
@@ -113,7 +113,7 @@ eureka:
       defaultZone: https://${spring.security.user.name}:${spring.security.user.password}@${eureka.server.instances[0]}/eureka/,https://${spring.security.user.name}:${spring.security.user.password}@${eureka.server.instances[1]}/eureka/,https://${spring.security.user.name}:${spring.security.user.password}@${eureka.server.instances[2]}/eureka/
   instance:
     lease-renewal-interval-in-seconds: 10      # heartbeat every 10 s (default 30)
-    lease-expiration-duration-in-seconds: 30   # evicted 30 s after the last heartbeat (default 90)
+    lease-expiration-duration-in-seconds: 30   # Eureka counts this twice: a crashed instance is gone 60-90 s after its last heartbeat (default 90)
     prefer-ip-address: true
     metadata-map:
       user.name: ${spring.security.user.name}           # SBA uses these to poll the secured actuator

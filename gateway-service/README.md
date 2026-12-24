@@ -1,19 +1,21 @@
 # <span style="color:hsl(201,80%,58%)">gateway-service</span>
 
-## <span style="color:hsl(151,80%,58%)">Table of contents</span>
+<a id="table-of-contents"></a>
+
+## <span style="color:hsl(151,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 🧭 [Overview](#overview)
-2. 🔀 [How a request reaches a downstream service](#request-routing-flow)
-3. 🔬 [Internals: Spring Cloud Gateway 5.0 (server-webflux)](#gateway-internals)
-    - 3.1 [Package map](#gateway-internals-1)
-    - 3.2 [Design](#gateway-internals-2)
-    - 3.3 [One request through the gateway — sequence](#gateway-internals-3)
-    - 3.4 [Global filters and their order](#gateway-internals-4)
-    - 3.5 [Design patterns and principles in Spring Cloud Gateway](#gateway-internals-5)
-4. 🚀 [Run and credentials](#run-and-credentials)
+2. 🔀 [How a request reaches a service](#request-routing-flow)
+3. ⚖️ [A load-balancing strategy per service](#lb-strategies)
+4. 🚀 [Run it](#run-and-credentials)
 5. 🔐 [Security](#security)
-6. 📊 [Actuator endpoints](#actuator-endpoints)
-7. ⏱️ [Quartz job, logging and configuration](#quartz-logging-config)
+6. 📊 [Operations: what differs on the reactive stack](#actuator-endpoints)
+7. 🔬 [Internals: Spring Cloud Gateway 5.0 (server-webflux)](#gateway-internals)
+    - 7.1 [Package map](#gateway-internals-1)
+    - 7.2 [From YAML to a route](#gateway-internals-2)
+    - 7.3 [One request through the filter chain](#gateway-internals-3)
+    - 7.4 [Global filters and their order](#gateway-internals-4)
+    - 7.5 [Design patterns and principles in Spring Cloud Gateway](#gateway-internals-5)
 8. 🧪 [Tests](#tests)
 9. ⚠️ [Gotchas](#gotchas)
 10. ❓ [Q&A](#qa)
@@ -26,126 +28,98 @@
     - 10.7 [Does Spring Cloud LoadBalancer need Redis?](#qa-loadbalancer-redis)
     - 10.8 [Which load-balancing strategies does Spring Cloud LoadBalancer offer, and how would you switch the gateway to one?](#qa-loadbalancer-strategies)
 
-API gateway module of [learning-spring-cloud](../README.md). The project-wide
-picture (all 6 modules, Eureka registry flow, Spring Boot Admin) lives in the root
-README; this file covers only what `gateway-service` itself implements.
-
-> 🔒 The gateway still listens on plain HTTP (`:8080`), but routes to user, order and product over ***mutual TLS***: they
-> register as secure, so `lb://` resolves to `https://127.0.0.1:<port>`. The Netty client takes trust **and** key managers
-> from `spring.cloud.gateway.server.webflux.httpclient.ssl.ssl-bundle: ${app.tls.client-bundle}` (bundle `service-identity`),
-> so it verifies the service and presents the gateway's certificate, `CN=gateway-service`, which each service's
-> `ClientCertificateSubjectFilter` allows. Eureka calls use the same bundle
-> ([`EurekaClientTlsConfig`](src/main/java/com/learning/discovery/gateway/config/EurekaClientTlsConfig.java)). There's no inbound
-> filter here: the gateway has no TLS listener, so no client certificate reaches it. Full guide: root [§9](../README.md#https).
+The one address clients need. `gateway-service` listens on port 8080, looks at the path, and passes the request to a
+service that has the right name in the registry. The [root README](../README.md) shows its place among the other
+services; this page explains what happens inside it.
 
 <a id="overview"></a>
 
-## <span style="color:hsl(288,80%,58%)">1. 🧭 Overview</span>
+## <span style="color:hsl(288,80%,58%)">1. 🧭 <a name="h-01-overview"><img src="images/icons/heading/README/01-overview.svg" height="36" align="middle" alt="Overview"></a></span>
 
-- ***Single entry point on port 8080*** — routes `/api/users/**`, `/api/orders/**` and `/api/products/**` to the three
-  backend services without knowing a single host or port.
-- ***Reactive stack*** — `spring-cloud-starter-gateway-server-webflux` (Netty, Project Reactor), so security, actuator
-  and tests use the WebFlux variants (`SecurityWebFilterChain`, `WebTestClient`), not the servlet ones.
-- ***Itself a Eureka client*** — registers as `GATEWAY-SERVICE` and pulls the registry it needs for `lb://` resolution.
-- ***Observed by Spring Boot Admin*** — exposes a broad set of actuator endpoints and publishes its credentials in
-  Eureka metadata so `admin-server` can poll them.
+A gateway is a list of **routes**. Each route has a predicate (does this request match?), a target, and optionally
+filters that change the request on its way. These are the routes in
+[application.yml](src/main/resources/application.yml):
 
-**Stack (as of 2026):**
+| Requests for           | go to                               | Filter                                                                                                   |
+|------------------------|-------------------------------------|----------------------------------------------------------------------------------------------------------|
+| `/api/users/**`        | `lb://USER-SERVICE`                 | none, the path stays the same                                                                            |
+| `/api/orders/**`       | `lb://ORDER-SERVICE`                | none                                                                                                     |
+| `/api/products/**`     | `lb://PRODUCT-SERVICE`              | none                                                                                                     |
+| `/api-docs/{service}`  | the service with that name          | `SetPath=/v3/api-docs`: the service's own API description ([Q2](#qa-route-vs-handler-precedence))         |
 
-| Concern         | Dependency ([pom.xml](pom.xml))                                                                                                                   | Version source                                                             |
-|-----------------|---------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------|
-| Gateway         | `spring-cloud-starter-gateway-server-webflux`                                                                                                     | Spring Cloud 2025.1.4 (via root [pom.xml](../pom.xml) / `super-pom` 1.2.2) |
-| Discovery       | `spring-cloud-starter-netflix-eureka-client`                                                                                                      | Spring Cloud BOM                                                           |
-| Ops             | `spring-boot-starter-actuator`                                                                                                                    | Spring Boot 4.1                                                            |
-| Tracing         | `spring-boot-starter-opentelemetry` → OTLP to [../zipkin-server](../zipkin-server/README.md)                                                      | Spring Boot 4.1                                                            |
-| API docs        | `springdoc-openapi-starter-webflux-ui` → aggregated Swagger UI at http://localhost:8080/swagger-ui.html (specs routed from `/api-docs/{service}`) | springdoc 3.1                                                              |
-| Auth            | `spring-boot-starter-security`                                                                                                                    | Spring Boot BOM                                                            |
-| Scheduling demo | `spring-boot-starter-quartz`                                                                                                                      | Spring Boot BOM                                                            |
-| Tests           | `spring-boot-starter-test`, `spring-boot-webtestclient`, `spring-boot-starter-security-test`                                                      | Spring Boot BOM                                                            |
-| SBOM            | `cyclonedx-maven-plugin` (declared in the root [pom.xml](../pom.xml))                                                                             | `spring-boot-starter-parent` pluginManagement                              |
+`lb://` stands for "load-balanced". What follows it is a name in the Eureka registry, so there is no host or port in
+the whole file. `GET /actuator/gateway/routes` prints the routes of the running gateway.
 
-**Routes** (declared in [application.yml](src/main/resources/application.yml) under
-`spring.cloud.gateway.server.webflux.routes`):
+The last row feeds one Swagger UI for all three services, at http://localhost:8080/swagger-ui.html. The descriptions
+use a relative server URL, so *Try it out* calls the gateway like any other client.
 
-| Route id          | Predicate               | URI                    | Filters                         |
-|-------------------|-------------------------|------------------------|---------------------------------|
-| `user-service`    | `Path=/api/users/**`    | `lb://USER-SERVICE`    | none (path forwarded unchanged) |
-| `order-service`   | `Path=/api/orders/**`   | `lb://ORDER-SERVICE`   | none                            |
-| `product-service` | `Path=/api/products/**` | `lb://PRODUCT-SERVICE` | none                            |
-| `user-service-api-docs` / `order-service-api-docs` / `product-service-api-docs` | `Path=/api-docs/{service}` | `lb://USER-SERVICE` / `lb://ORDER-SERVICE` / `lb://PRODUCT-SERVICE` | `SetPath=/v3/api-docs` (specs for the aggregated Swagger UI, [Q2](#qa-route-vs-handler-precedence)) |
+The gateway runs on the **reactive** stack: Spring WebFlux on Netty, instead of Spring MVC on Tomcat. A few threads
+handle all connections and never wait for an answer, which suits a program that mostly waits for others. It also means
+that the security, test and actuator classes are the reactive ones.
 
-- ***No `StripPrefix` / `RewritePath`*** — `/api/users/1` arrives downstream as `/api/users/1`, matching the backends'
-  own controller mappings.
-- ***No `RemoveRequestHeader=Authorization`*** — deliberate, see [§5](#security).
-- ***`lb://` = load-balanced service ID*** — Spring Cloud LoadBalancer's `ReactiveLoadBalancerClientFilter` looks the ID
-  up in the gateway's local Eureka cache (refreshed every 30s by default), picks an instance (strategy set per service, see [below](#lb-strategies)),
-  and rewrites the request to that instance's `host:port`. Step by step in [§2](#request-routing-flow); registry
-  side: [root README §6](../README.md#how-the-gateway-finds-services-via-eureka).
-- ***Inspect the live route table*** — `GET /actuator/gateway/routes` (authenticated).
+<details><summary>Dependencies (as of 2026)</summary>
+
+| For                | Dependency in [pom.xml](pom.xml)                                                              | Version                          |
+|--------------------|-----------------------------------------------------------------------------------------------|----------------------------------|
+| gateway            | `spring-cloud-starter-gateway-server-webflux`                                                 | Spring Cloud 2025.1.4 (5.0.4)    |
+| registry and load balancer | `spring-cloud-starter-netflix-eureka-client`                                          | Spring Cloud 2025.1.4            |
+| combined Swagger UI | `springdoc-openapi-starter-webflux-ui`                                                       | springdoc 3.2.0                  |
+| login, actuator, Quartz, tracing | the `security`, `actuator`, `quartz` and `opentelemetry` starters               | Spring Boot 4.1.2                |
+| tests              | `spring-boot-starter-test`, `spring-boot-webtestclient`, `spring-boot-starter-security-test`  | Spring Boot 4.1.2                |
+
+</details>
 
 <a id="request-routing-flow"></a>
 
-## <span style="color:hsl(201,80%,58%)">2. 🔀 How a request reaches a downstream service</span>
+## <span style="color:hsl(201,80%,58%)">2. 🔀 <a name="h-02-how-a-request-reaches-a-service"><img src="images/icons/heading/README/02-how-a-request-reaches-a-service.svg" height="36" align="middle" alt="How a request reaches a service"></a></span>
 
-- ***The Eureka client doesn't route anything.*** On the request path it only answers "which instances does
-  `USER-SERVICE` have?" — and it answers from ***its local in-memory registry copy***, not by calling `eureka-server`.
-  ***Spring Cloud LoadBalancer*** picks the instance; ***Reactor Netty*** sends the request.
-- ***One request, `GET /api/users/1`*** (class names checked against Gateway 5.0.4, eureka-client 5.0.3,
-  loadbalancer 5.0.4, as of 2026):
+Three libraries share the work, and it helps to keep them apart:
+
+- **Spring Cloud Gateway** matches the route and forwards the request.
+- **Spring Cloud LoadBalancer** picks one instance.
+- **The Eureka client** only knows which instances exist.
+
+Here is `GET /api/users/1` on its way through them (class names from Gateway 5.0.4 and LoadBalancer 5.0.4, as of 2026):
 
 ```text
 client ─► gateway-service :8080
-  1. RoutePredicateHandlerMapping       Path=/api/users/** matches route user-service (uri: lb://USER-SERVICE)
+  1. RoutePredicateHandlerMapping       Path=/api/users/** matches route user-service (lb://USER-SERVICE)
   2. RouteToRequestUrlFilter            target URL = lb://USER-SERVICE/api/users/1
-  3. ReactiveLoadBalancerClientFilter   lb:// scheme ──► Spring Cloud LoadBalancer
+  3. ReactiveLoadBalancerClientFilter   sees lb:// and asks Spring Cloud LoadBalancer
        RoundRobinLoadBalancer.choose()
-         └─ CachingServiceInstanceListSupplier             (cache.ttl 35 s)
+         └─ CachingServiceInstanceListSupplier             remembers the list for 35 s
               └─ DiscoveryClientServiceInstanceListSupplier
-                   └─ EurekaReactiveDiscoveryClient.getInstances("USER-SERVICE")
-                        └─ Eureka client's local registry copy   ◄── no network call
-       picks 192.168.1.20:8081 → URL rewritten to http://192.168.1.20:8081/api/users/1
-  4. NettyRoutingFilter                 Reactor Netty HttpClient calls that instance directly
+                   └─ Eureka client: its local copy of the registry   ◄── no network call
+       picks 127.0.0.1:8081, registered as secure → https://127.0.0.1:8081/api/users/1
+  4. NettyRoutingFilter                 sends the request to that instance
 ```
-
-- ***Who owns which step*** — steps 1, 2 and 4 are Gateway; choosing the instance in step 3 is Spring Cloud
-  LoadBalancer; the Eureka client is only the ***data source*** at the bottom of step 3.
 
 <a id="request-routing-eureka-client-jobs"></a>
 
-**Everything the Eureka client does in this module**
+### What the Eureka client does, and when it uses the network
 
-| Job | When | Network call to `eureka-server`? |
-|---|---|---|
-| Register `GATEWAY-SERVICE` | startup | yes |
-| Heartbeat | every 10 s (`lease-renewal-interval-in-seconds: 10`) | yes |
-| Fetch the registry (full, then deltas) | startup, then every 30 s (default `registry-fetch-interval-seconds`, not overridden here) | yes |
-| ***Answer `getInstances()` during routing*** | ***every request*** (the balancer caches the result for 35 s) | ***no — local copy*** |
-| Return only `UP` instances | every lookup | no (`filter-only-up-instances`, default `true`) |
-| Expose instance metadata (zone, IP/port via `prefer-ip-address`, weight/hint tags) | every lookup | no — read by the balancer's zone/weighted/hint filters ([Q8](#qa-loadbalancer-strategies)) |
+| Job                                                         | When                                    | Calls `eureka-server`? |
+|-------------------------------------------------------------|-----------------------------------------|------------------------|
+| register `GATEWAY-SERVICE`                                  | at startup                              | yes                    |
+| heartbeat                                                   | every 10 s                              | yes                    |
+| fetch the registry, first all of it, then the changes       | at startup, then every 30 s             | yes                    |
+| **answer "which instances does `USER-SERVICE` have?"**      | for requests, at most every 35 s        | **no, local copy**     |
 
-**Two less obvious roles**
+The answer contains only instances with status `UP`. Two things follow from that. Marking an instance `OUT_OF_SERVICE`
+takes it out of rotation, which a [rolling deployment](../README.md#faq-zero-error-rolling-deploy) can use. And an
+instance that has crashed stays in the answer until the registry has removed it
+([how long that takes](../README.md#faq-worst-case-detection)).
 
-- ***It brings in the load balancer*** — [pom.xml](pom.xml) doesn't declare `spring-cloud-starter-loadbalancer`; the
-  dependency tree shows it arriving through `spring-cloud-starter-netflix-eureka-client`. So the Eureka starter is
-  why `lb://` works at all, even though the balancing code isn't part of it.
-- ***It decides what the balancer can see*** — `DOWN` and `OUT_OF_SERVICE` instances are filtered out before
-  balancing. That's why marking an instance `OUT_OF_SERVICE` drains it (root
-  [FAQ: zero-error rolling deploy](../README.md#faq-zero-error-rolling-deploy)), and why a crashed instance that Eureka
-  hasn't evicted yet still gets traffic ([Q6](#qa-loadbalancer-drawbacks)).
-
-**What follows from this**
-
-- ***`eureka-server` down → routing keeps working*** from the last local copy; the gateway just learns nothing new
-  (root [FAQ: gateway cache](../README.md#faq-gateway-cache)).
-- ***Eureka is swappable*** — Gateway and LoadBalancer only use the `ReactiveDiscoveryClient` abstraction, so Consul,
-  the Kubernetes discovery client or a static list (`spring.cloud.discovery.client.simple.instances`) can replace it
-  with no route changes.
+If `eureka-server` is down, routing goes on with the last copy. And because Gateway and LoadBalancer only know the
+interface `ReactiveDiscoveryClient`, Eureka could be replaced by Consul, Kubernetes or a fixed list without touching a
+route.
 
 <a id="lb-strategies"></a>
 
-### Load-balancing strategy per service
+## <span style="color:hsl(341,80%,58%)">3. ⚖️ <a name="h-03-a-load-balancing-strategy-per-service"><img src="images/icons/heading/README/03-a-load-balancing-strategy-per-service.svg" height="36" align="middle" alt="A load-balancing strategy per service"></a></span>
 
-Each `lb://` service gets its own instance-selection algorithm, set in [application.yml](src/main/resources/application.yml):
+When a service has several instances, step 3 above has to choose. Spring Cloud uses round robin everywhere unless you
+say otherwise. This gateway lets you say it per service:
 
 ```yaml
 app:
@@ -156,52 +130,151 @@ app:
       product-service: least-in-flight   # or: weighted
 ```
 
-| Value | Class | Picks |
-|---|---|---|
-| `round-robin` | Spring Cloud `RoundRobinLoadBalancer` | instances in turn; also the fallback for a service with no entry |
-| `random` | Spring Cloud `RandomLoadBalancer` | any instance, uniformly at random |
-| `least-in-flight` | custom [`LeastInFlightLoadBalancer`](src/main/java/com/learning/discovery/gateway/loadbalancer/LeastInFlightLoadBalancer.java) | the instance with the fewest requests this gateway is still waiting on; ties are taken in turn |
-| `weighted` | custom [`WeightedLoadBalancer`](src/main/java/com/learning/discovery/gateway/loadbalancer/WeightedLoadBalancer.java) | smooth weighted round robin on `eureka.instance.metadata-map.weight` (weights 3 and 1 → A A B A) |
+| Value             | How it picks                                                                                    | Good when                                                                 |
+|-------------------|-------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
+| `round-robin`     | the instances in turn; also used for a service that isn't listed                                | instances and requests are all about the same size                        |
+| `random`          | any instance                                                                                    | the same, with many gateways: they can't fall into step with each other   |
+| `least-in-flight` | the one with the fewest requests this gateway is still waiting for; ties are taken in turn      | some requests or instances are slow, because a slow one collects requests and is then avoided |
+| `weighted`        | by the `weight` each instance publishes; weights 3 and 1 give A A B A                           | instances have different sizes, or a new version should get a small share |
 
-- ***Wiring*** — [`LoadBalancerStrategyConfig`](src/main/java/com/learning/discovery/gateway/loadbalancer/LoadBalancerStrategyConfig.java)
-  declares `@LoadBalancerClients(defaultConfiguration = StrategyLoadBalancerClientConfig.class)`. Spring Cloud
-  LoadBalancer creates one child context per service ID on first use and loads
-  [`StrategyLoadBalancerClientConfig`](src/main/java/com/learning/discovery/gateway/loadbalancer/StrategyLoadBalancerClientConfig.java)
-  into each; its `ReactorLoadBalancer` bean reads the service ID from `loadbalancer.client.name`, looks the strategy
-  up and replaces the default round-robin bean. That class has no `@Configuration`, so component scanning skips it.
-- ***Keys are case-insensitive*** — `user-service` in YAML matches `lb://USER-SERVICE`.
-- ***Least in flight needs a counter*** — [`InFlightTrackingFilter`](src/main/java/com/learning/discovery/gateway/loadbalancer/InFlightTrackingFilter.java)
-  is a `GlobalFilter` ordered right after `ReactiveLoadBalancerClientFilter` (10150 → 10151). It counts up when the
-  request leaves and down in `doFinally`, which also fires when the client disconnects. `LoadBalancerLifecycle.onComplete`
-  isn't used: the gateway calls it on success and error only, so a cancelled request would stay counted.
-- ***Counts are per gateway process*** — a second gateway instance keeps its own, same as the round-robin position
-  ([Q6](#qa-loadbalancer-drawbacks)).
-- ***Weights come from the backends*** — user, order and product register `weight: ${INSTANCE_WEIGHT:1}`. Missing,
-  non-numeric or non-positive values count as 1.
+The first two come with Spring Cloud. The other two are written here:
+[`LeastInFlightLoadBalancer`](src/main/java/com/learning/discovery/gateway/loadbalancer/LeastInFlightLoadBalancer.java)
+and [`WeightedLoadBalancer`](src/main/java/com/learning/discovery/gateway/loadbalancer/WeightedLoadBalancer.java).
 
-**Try it** — start a second instance of each backend on another port, then call the gateway repeatedly and watch
-which instance logs the request:
+### How the choice is wired
+
+Spring Cloud LoadBalancer creates a small application context **for each service name**, at its first request, and takes
+the load balancer from there. So a bean that is built in that context can depend on the name:
+
+1. [`LoadBalancerStrategyConfig`](src/main/java/com/learning/discovery/gateway/loadbalancer/LoadBalancerStrategyConfig.java)
+   tells Spring Cloud to load one extra class into each of these contexts.
+2. That class,
+   [`StrategyLoadBalancerClientConfig`](src/main/java/com/learning/discovery/gateway/loadbalancer/StrategyLoadBalancerClientConfig.java),
+   reads the service name, looks up the strategy and returns the matching load balancer. The default round-robin bean
+   steps aside.
+
+It has no `@Configuration` on purpose. Component scanning would otherwise also put its bean into the main context.
+
+### Counting requests in flight
+
+`least-in-flight` needs to know how many requests are open per instance. The gateway filter
+[`InFlightTrackingFilter`](src/main/java/com/learning/discovery/gateway/loadbalancer/InFlightTrackingFilter.java) runs
+right after the instance is chosen. It counts up when the request leaves and down when it ends, whether with an answer,
+an error or a client that gave up. Spring Cloud has a hook for this, `LoadBalancerLifecycle`, but the gateway doesn't
+call it when a client disconnects, and such a request would stay counted forever.
+
+Each gateway instance counts only its own requests.
+
+### Try it
 
 ```bash
-mvn -pl product-service spring-boot:run -Dspring-boot.run.arguments=--server.port=8093
+# a second product-service; both now belong to PRODUCT-SERVICE
+INSTANCE_WEIGHT=3 mvn -pl product-service spring-boot:run -Dspring-boot.run.arguments=--server.port=8093
+
+# the gateway with the weighted strategy, logging every pick
+mvn -pl gateway-service spring-boot:run -Dspring-boot.run.arguments="\
+--app.loadbalancer.strategies.product-service=weighted \
+--logging.level.com.learning.discovery.gateway.loadbalancer=debug"
 ```
 
-- The first call to each service logs `Load balancing strategy for PRODUCT-SERVICE: LEAST_IN_FLIGHT`.
-- Per-pick logging for the two custom strategies: `logging.level.com.learning.discovery.gateway.loadbalancer=debug`.
-- Weighted: run the gateway with `--app.loadbalancer.strategies.product-service=weighted` and the second
-  `product-service` with `INSTANCE_WEIGHT=3`; it then takes 3 of every 4 requests.
+Call `http://localhost:8080/api/products` a few times. The gateway's log names the strategy at the first call, then the
+chosen instance for each request: three of four go to port 8093. Only the two custom strategies log their picks. For
+the others, compare the request counts of the instances, as shown in the
+[root README](../README.md#load-balancing).
+
+`INSTANCE_WEIGHT` ends up in the instance's Eureka metadata. A missing or invalid weight counts as 1.
+
+<a id="run-and-credentials"></a>
+
+## <span style="color:hsl(66,80%,50%)">4. 🚀 <a name="h-04-run-it"><img src="images/icons/heading/README/04-run-it.svg" height="36" align="middle" alt="Run it"></a></span>
+
+Start the registry and the backends first ([root README](../README.md#run-order)), then:
+
+```bash
+cd learning-spring-cloud
+mvn -pl gateway-service spring-boot:run
+
+curl -u admin:admin http://localhost:8080/api/users
+curl -u admin:admin http://localhost:8080/api/orders/101/with-user
+curl -u admin:admin http://localhost:8080/actuator/gateway/routes
+curl http://localhost:8080/actuator/health      # public
+curl -i http://localhost:8080/api/users         # 401, no login
+```
+
+<a id="security"></a>
+
+## <span style="color:hsl(256,80%,58%)">5. 🔐 <a name="h-05-security"><img src="images/icons/heading/README/05-security.svg" height="36" align="middle" alt="Security"></a></span>
+
+Two different things are checked: the user's password on the way in, and the gateway's certificate on the way out.
+
+**On the way in: HTTP Basic.** Every path needs the login, except the ones under `app.security.public-paths`: health,
+info, Swagger UI and the API descriptions. CSRF protection is off, because there is no browser session to protect, and
+it would block the buttons of Spring Boot Admin.
+
+**The password travels on.** The gateway passes the `Authorization` header to the service, which checks it again.
+Nothing special is needed for that, since the gateway forwards all headers except those that belong to one connection
+only, such as `Keep-Alive`. Many gateways remove the header with `RemoveRequestHeader=Authorization`. Here that would
+turn every call into a `401` from the service. In production you would check a token at the gateway and relay that
+instead ([root FAQ 12.10](../README.md#faq-shared-credentials-blast-radius)).
+
+**On the way out: the gateway's certificate.** The services speak HTTPS and want to know which service is calling. One
+property gives the gateway's HTTP client the key and the trusted CA:
+
+```yaml
+spring.cloud.gateway.server.webflux.httpclient.ssl.ssl-bundle: ${app.tls.client-bundle}
+```
+
+The gateway itself listens on plain HTTP, so it never sees a client certificate and has no filter for them. The
+[root README](../README.md#https) explains the certificates.
+
+### Making logins visible
+
+The reactive `HttpBasic` support doesn't publish an event when someone logs in, so the audit log in Spring Boot Admin
+would stay empty. [SecurityConfig](src/main/java/com/learning/discovery/gateway/config/SecurityConfig.java) wraps the
+authentication manager and publishes the events itself:
+
+```java
+var publisher = new DefaultAuthenticationEventPublisher(eventPublisher);
+return authentication -> delegate.authenticate(authentication)
+        .doOnNext(publisher::publishAuthenticationSuccess)
+        .doOnError(AuthenticationException.class,
+                ex -> publisher.publishAuthenticationFailure(ex, authentication));
+```
+
+Spring Boot turns these events into entries under `/actuator/auditevents`.
+
+<a id="actuator-endpoints"></a>
+
+## <span style="color:hsl(33,80%,58%)">6. 📊 <a name="h-06-operations-what-differs-on-the-reactive-stack"><img src="images/icons/heading/README/06-operations-what-differs-on-the-reactive-stack.svg" height="36" align="middle" alt="Operations: what differs on the reactive stack"></a></span>
+
+The gateway exposes the same endpoints as every other module, listed in the
+[root README](../README.md#actuator-endpoints), with two differences:
+
+- **`gateway` is extra.** It shows routes and filters, and feeds the *Gateway* page in Spring Boot Admin. It can also
+  add routes while the gateway is running, which [Q1](#qa-actuator-route-injection) looks at from an attacker's side.
+- **`jolokia` is missing.** It needs the servlet stack, so there is no *JMX* page for this module.
+
+```bash
+curl -u admin:admin http://localhost:8080/actuator/gateway/globalfilters
+curl -u admin:admin "http://localhost:8080/actuator/auditevents?type=AUTHENTICATION_SUCCESS"
+```
+
+A Quartz job logs a heartbeat every minute, so that the *Quartz* page has something to show. The log goes to
+`logs/gateway-service.log`, relative to the directory you start from.
 
 <a id="gateway-internals"></a>
 
-## <span style="color:hsl(270,70%,62%)">3. 🔬 Internals: Spring Cloud Gateway 5.0 (server-webflux)</span>
+## <span style="color:hsl(270,70%,62%)">7. 🔬 <a name="h-07-internals-spring-cloud-gateway-5-0-server-webflux"><img src="images/icons/heading/README/07-internals-spring-cloud-gateway-5-0-server-webflux.svg" height="36" align="middle" alt="Internals: Spring Cloud Gateway 5.0 (server-webflux)"></a></span>
 
-Read from `spring-cloud-gateway-server-webflux` 5.0.4 (Spring Cloud 2025.1.4). The gateway is a Spring WebFlux
-application whose one "controller" is a ***handler mapping that matches routes*** and a ***web handler that runs a
-sorted filter chain***; the last filter in the chain proxies the request with Reactor Netty.
+You don't need this section to use the gateway. It helps when you write a filter or debug one. Everything here was read
+from the source of `spring-cloud-gateway-server-webflux` 5.0.4 (Spring Cloud 2025.1.4, as of 2026).
+
+The gateway is an ordinary WebFlux application with one unusual "controller": a ***handler mapping that matches
+routes***, and a ***handler that runs a sorted chain of filters***. The last filter in the chain sends the request on.
 
 <a id="gateway-internals-1"></a>
 
-### 3.1 Package map
+### 7.1 Package map
 
 | Package (`org.springframework.cloud.gateway`) | Key types | Job |
 |---|---|---|
@@ -218,7 +291,11 @@ sorted filter chain***; the last filter in the chain proxies the request with Re
 
 <a id="gateway-internals-2"></a>
 
-### 3.2 Design
+### 7.2 From YAML to a route
+
+A route exists in two forms: as data, the way the YAML file describes it (`RouteDefinition`), and as an object that can
+match and filter requests (`Route`). A *locator* finds the definitions, a second one builds the routes from them, and a
+cache around it keeps the result:
 
 ```mermaid
 classDiagram
@@ -282,49 +359,38 @@ classDiagram
     Route o-- GatewayFilter
 ```
 
-- ***Two shapes of the same route*** — `RouteDefinition` is data (YAML: `id`, `uri`, `predicates: [Path=…]`,
-  `filters: [SetPath=…]`); `RouteDefinitionRouteLocator` turns each `Path=` / `SetPath=` shortcut into a
-  `RoutePredicateFactory` / `GatewayFilterFactory` call by name (`PathRoutePredicateFactory` → `Path`), and combines
-  all predicates of a route with `AsyncPredicate.and`.
+- ***Names become factories*** — `Path=…` in YAML is a call to `PathRoutePredicateFactory`, and `SetPath=…` one to
+  `SetPathGatewayFilterFactory`. `RouteDefinitionRouteLocator` finds them by that name prefix and combines all
+  predicates of a route with "and".
 - ***`CachingRouteLocator`*** caches the resulting `Flux<Route>` and rebuilds it on `RefreshRoutesEvent` (fired by
   `POST /actuator/gateway/refresh`, by `/actuator/refresh` when route properties change, or by your code), so route
   changes need no restart.
 
 <a id="gateway-internals-3"></a>
 
-### 3.3 One request through the gateway — sequence
+### 7.3 One request through the filter chain
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant C as client
-    participant DH as DispatcherHandler (WebFlux)
+    participant C as Client
     participant HM as RoutePredicateHandlerMapping
-    participant RL as CachingRouteLocator
-    participant FW as FilteringWebHandler
-    participant F as global + route filters (sorted)
-    participant LB as ReactiveLoadBalancerClientFilter<br/>(order 10150)
-    participant NR as NettyRoutingFilter (LOWEST_PRECEDENCE)
-    participant OS as order-service (https)
-
-    C->>DH: GET /api/orders/101 (Basic)
-    DH->>HM: getHandler(exchange) — handler-mapping order 1, after Spring Security's WebFilter chain
-    HM->>RL: getRoutes().filterWhen(route.predicate.apply(exchange)).next()
-    RL-->>HM: route order-service (uri lb://ORDER-SERVICE) → GATEWAY_ROUTE_ATTR
-    HM-->>DH: FilteringWebHandler
-    DH->>FW: handle(exchange)
-    FW->>F: DefaultGatewayFilterChain(global ∪ route filters, AnnotationAwareOrderComparator)
-    F->>F: NettyWriteResponseFilter (-1): registers "write the response after the chain"
-    F->>F: RouteToRequestUrlFilter (10000): GATEWAY_REQUEST_URL_ATTR = lb://ORDER-SERVICE/api/orders/101
-    F->>LB: lb scheme → choose(serviceId) via Spring Cloud LoadBalancer
-    LB->>LB: instance.isSecure() ? https : http → reconstructURI<br/>GATEWAY_REQUEST_URL_ATTR = https://127.0.0.1:8082/api/orders/101
-    LB->>NR: chain.filter
-    NR->>NR: HttpHeadersFilter.filterRequest (X-Forwarded-*, hop-by-hop removal)
-    NR->>OS: Reactor Netty HttpClient (pooled, mTLS via ssl-bundle service-identity)
-    OS-->>NR: 200 + headers → CLIENT_RESPONSE_ATTR / CLIENT_RESPONSE_CONN_ATTR
-    NR-->>F: chain completes
-    F-->>C: NettyWriteResponseFilter streams the body back (post phase)
+    participant F as FilteringWebHandler (filter chain)
+    participant LB as Spring Cloud LoadBalancer
+    participant O as order-service
+    C->>HM: GET /api/orders/101 (login already checked)
+    HM->>HM: first route whose predicate matches: order-service
+    HM->>F: global filters + route filters, sorted by order
+    F->>F: 10000: target is lb://ORDER-SERVICE/api/orders/101
+    F->>LB: 10150: choose an instance of ORDER-SERVICE
+    LB-->>F: 127.0.0.1:8082, secure
+    F->>F: target is https://127.0.0.1:8082/api/orders/101
+    F->>O: last: NettyRoutingFilter sends the request
+    O-->>F: 200, headers and body
+    F-->>C: -1: NettyWriteResponseFilter streams it back
 ```
+
+The numbers are the filters' positions in the chain ([7.4](#gateway-internals-4)). `NettyWriteResponseFilter` stands
+near the front and still acts last, because it waits for the rest of the chain:
 
 - ***"Pre" and "post" are just Reactor operators*** — code before `chain.filter(exchange)` runs on the way in, code in
   `.then(...)` after it runs on the way out. `NettyWriteResponseFilter` has order `-1`, so it is near the outermost
@@ -337,7 +403,7 @@ sequenceDiagram
 
 <a id="gateway-internals-4"></a>
 
-### 3.4 Global filters and their order
+### 7.4 Global filters and their order
 
 | Order | Global filter | Role |
 |---|---|---|
@@ -345,10 +411,11 @@ sequenceDiagram
 | `HIGHEST_PRECEDENCE + 1000` | `AdaptCachedBodyGlobalFilter` | re-exposes a cached request body (retries, `ReadBody` predicate) |
 | `-1` | `NettyWriteResponseFilter` | writes the proxied response back (post phase) |
 | `0` | `ForwardPathFilter` | path handling for `forward:` routes |
-| `NettyWrite… + 1` | `GatewayMetricsFilter` | `spring.cloud.gateway.requests` timer |
+| `0` | `GatewayMetricsFilter` | `spring.cloud.gateway.requests` timer |
 | `10000` | `RouteToRequestUrlFilter` | combines route URI and request path into the target URL |
 | `10150` | `ReactiveLoadBalancerClientFilter` | resolves `lb://SERVICE` to one instance, picks `https` for secure instances |
 | `10151` | `LoadBalancerServiceInstanceCookieFilter` | sticky-session cookie (when enabled) |
+| `10151` | `InFlightTrackingFilter` (this module) | counts open requests per instance, see [section 3](#lb-strategies) |
 | `LOWEST_PRECEDENCE − 1` | `WebsocketRoutingFilter` | `ws://` / `wss://` proxying |
 | `LOWEST_PRECEDENCE` | `NettyRoutingFilter`, `ForwardRoutingFilter` | the actual HTTP call / in-process forward |
 
@@ -356,7 +423,7 @@ A custom `GlobalFilter` ordered below `10150` sees `lb://…`; above it, the res
 
 <a id="gateway-internals-5"></a>
 
-### 3.5 Design patterns and principles in Spring Cloud Gateway
+### 7.5 Design patterns and principles in Spring Cloud Gateway
 
 | Pattern / principle | Where | What it buys |
 |---|---|---|
@@ -372,271 +439,16 @@ A custom `GlobalFilter` ordered below `10150` sees `lb://…`; above it, the res
 | ***Reverse proxy / gateway*** | `NettyRoutingFilter` + `HttpHeadersFilter`s | single entry point, header hygiene, TLS termination point for the backends |
 | ***Non-blocking I/O, event loop*** | WebFlux + Reactor Netty end to end | thousands of concurrent proxied requests on a few threads — which is also why one blocking call in a filter stalls everything ([Q3](#qa-blocking-in-filter)) |
 
-<a id="run-and-credentials"></a>
-
-## <span style="color:hsl(66,80%,50%)">4. 🚀 Run and credentials</span>
-
-- ***Start `eureka-server` first***, then the backends, then the gateway
-  (order: [root README §3](../README.md#run-order)).
-
-```bash
-cd learning-spring-cloud
-mvn -pl gateway-service spring-boot:run
-# or with custom credentials
-ACTUATOR_USER=ops ACTUATOR_PASSWORD=s3cret mvn -pl gateway-service spring-boot:run
-```
-
-- ***One user*** — `spring.security.user.name/password` = `${ACTUATOR_USER:admin}` / `${ACTUATOR_PASSWORD:admin}`, role
-  `ACTUATOR`.
-- ***The same values are reused three times*** — to log in to the gateway, embedded in the Eureka `defaultZone` URL, and
-  published as Eureka metadata for SBA. Change the env vars on every module together, because the backends check the
-  same header (see [§5](#security)).
-
-```bash
-# Through the gateway (Basic creds checked by the gateway AND by the downstream service)
-curl -u admin:admin http://localhost:8080/api/users
-curl -u admin:admin http://localhost:8080/api/users/1
-curl -u admin:admin http://localhost:8080/api/orders
-curl -u admin:admin http://localhost:8080/api/products
-
-# Public, no credentials
-curl http://localhost:8080/actuator/health
-curl http://localhost:8080/actuator/info
-
-# Gateway introspection
-curl -u admin:admin http://localhost:8080/actuator/gateway/routes
-
-# 401 — no credentials
-curl -i http://localhost:8080/api/users
-```
-
-<a id="security"></a>
-
-## <span style="color:hsl(256,80%,58%)">5. 🔐 Security</span>
-
-Implemented in [SecurityConfig.java](src/main/java/com/learning/discovery/gateway/config/SecurityConfig.java)
-(`@EnableWebFluxSecurity`).
-
-- ***Reactive `SecurityWebFilterChain`*** — the gateway runs on WebFlux, so the servlet `SecurityFilterChain` /
-  `HttpSecurity` don't apply; the bean takes `ServerHttpSecurity`, the auto-configured `ReactiveUserDetailsService`
-  (built from `spring.security.user.*`) and the `ApplicationEventPublisher`.
-- ***HTTP Basic only*** — no form login, no sessions to speak of; every request carries `Authorization: Basic ...`.
-- ***Permitted without auth*** — `app.security.public-paths`: `/actuator/health/**`, `/actuator/info`, `/swagger-ui.html`,
-  `/swagger-ui/**`, `/webjars/swagger-ui/**`, `/v3/api-docs/**`, `/api-docs/**`, `/error`.
-  Everything else (`anyExchange().authenticated()`), including all `/api/**` routes and every other actuator endpoint,
-  needs credentials.
-- ***CSRF disabled*** — `ServerHttpSecurity.CsrfSpec::disable`: stateless API proxy with no browser session, and SBA's
-  POST actions (shutdown, restart, refresh, env update) would otherwise be rejected.
-
-**Authorization header forwarded downstream:**
-
-- ***Why it matters*** — `user-service`, `order-service` and `product-service` are each secured with the same Basic
-  user, so the backend must receive the client's credentials.
-- ***How it happens*** — Spring Cloud Gateway forwards request headers unchanged; its `RemoveHopByHopHeadersFilter`
-  strips only hop-by-hop headers (`Connection`, `Keep-Alive`, `Transfer-Encoding`, ...) and `Authorization` is not one
-  of them.
-- ***What would break it*** — adding `RemoveRequestHeader=Authorization` to a route (a common pattern when the gateway
-  is the only trust boundary) would turn every proxied call into a downstream 401. The comment in `application.yml`
-  above `routes:` records this choice.
-- ***Trade-off*** — this is credential pass-through, not token relay; a production setup would typically validate a JWT
-  at the gateway and relay it (or mint a service token) instead.
-
-**Audit-event publishing wrapper:**
-
-- ***Problem*** — reactive Spring Security publishes no `AuthenticationSuccessEvent` / failure events by default, so
-  `/actuator/auditevents` (SBA "Audit Events" view) would stay empty.
-- ***Fix*** — `auditing(...)` wraps `UserDetailsRepositoryReactiveAuthenticationManager` and plugs it into
-  `httpBasic(basic -> basic.authenticationManager(...))`:
-
-```java
-var publisher = new DefaultAuthenticationEventPublisher(eventPublisher);
-return authentication -> delegate.authenticate(authentication)
-        .doOnNext(publisher::publishAuthenticationSuccess)
-        .doOnError(AuthenticationException.class,
-                ex -> publisher.publishAuthenticationFailure(ex, authentication));
-```
-
-- ***Result*** — Boot's `AuthenticationAuditListener` converts those events into `AUTHENTICATION_SUCCESS` /
-  `AUTHENTICATION_FAILURE` audit events, stored in the `InMemoryAuditEventRepository`
-  from [ActuatorConfig.java](src/main/java/com/learning/discovery/gateway/config/ActuatorConfig.java).
-
-**Request flow:**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant C as Client (curl / Insomnia)
-    participant G as gateway-service :8080
-    participant E as eureka-server :8761
-    participant U as user-service :8081
-
-    Note over G,E: Background: gateway registers and pulls registry every 30s<br/>(Basic creds in defaultZone URL)
-    G->>E: GET /eureka/apps (admin:admin)
-    E-->>G: registry (USER-SERVICE -> 192.168.x.x:8081, ...)
-
-    C->>G: GET /api/users/1<br/>Authorization: Basic admin:admin
-    G->>G: SecurityWebFilterChain: Basic auth<br/>(auditing manager publishes AUTHENTICATION_SUCCESS)
-    alt bad / missing credentials
-        G-->>C: 401 Unauthorized (+ AUTHENTICATION_FAILURE audit event)
-    else authenticated
-        G->>G: route match Path=/api/users/** -> lb://USER-SERVICE
-        G->>G: ReactiveLoadBalancerClientFilter picks instance from local cache
-        G->>U: GET /api/users/1<br/>Authorization header forwarded unchanged
-        U->>U: servlet SecurityFilterChain: Basic auth
-        U-->>G: 200 JSON
-        G-->>C: 200 JSON
-    end
-```
-
-<a id="actuator-endpoints"></a>
-
-## <span style="color:hsl(33,80%,58%)">6. 📊 Actuator endpoints</span>
-
-All exposed via `management.endpoints.web.exposure.include` in [application.yml](src/main/resources/application.yml).
-Only `health` and `info` are public; the rest need Basic auth. SBA (`admin-server`) authenticates with the `user.name` /
-`user.password` Eureka metadata.
-
-| Endpoint        | SBA view / action                                  | Backing config in this module                                                                                                                                                                   |
-|-----------------|----------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `health`        | Details / status                                   | `show-details: always`; public                                                                                                                                                                  |
-| `info`          | Details                                            | public                                                                                                                                                                                          |
-| `gateway`       | Gateway (routes, global filters, route predicates) | `management.endpoint.gateway.access: unrestricted`; supplied by Spring Cloud Gateway                                                                                                            |
-| `env`           | Environment (+ Update form)                        | `management.endpoint.env.post.enabled: true` (POST via Spring Cloud Context)                                                                                                                    |
-| `refresh`       | Environment "Refresh"                              | `access: unrestricted`; re-binds `@ConfigurationProperties` / `@RefreshScope`                                                                                                                   |
-| `metrics`       | Metrics                                            | default Micrometer meters                                                                                                                                                                       |
-| `loggers`       | Loggers (change levels live)                       | default                                                                                                                                                                                         |
-| `threaddump`    | Threads                                            | default                                                                                                                                                                                         |
-| `heapdump`      | Heap Dump                                          | `management.endpoint.heapdump.access: unrestricted` (Boot 3.5+ defaults to `none`)                                                                                                              |
-| `mappings`      | Mappings                                           | default (lists WebFlux handler mappings)                                                                                                                                                        |
-| `beans`         | Beans                                              | default                                                                                                                                                                                         |
-| `configprops`   | Configuration Properties                           | default                                                                                                                                                                                         |
-| `logfile`       | Logfile                                            | `logging.file.name: logs/${spring.application.name}.log`                                                                                                                                        |
-| `shutdown`      | Shutdown button                                    | `management.endpoint.shutdown.access: unrestricted`                                                                                                                                             |
-| `restart`       | Restart button                                     | `access: unrestricted`; endpoint from Spring Cloud Context                                                                                                                                      |
-| `httpexchanges` | HTTP Exchanges                                     | `InMemoryHttpExchangeRepository` bean in [ActuatorConfig.java](src/main/java/com/learning/discovery/gateway/config/ActuatorConfig.java); recorded by `HttpExchangesWebFilter` (WebFlux variant) |
-| `startup`       | Startup                                            | `BufferingApplicationStartup(2048)` set in `main()` of [GatewayServiceApplication.java](src/main/java/com/learning/discovery/gateway/GatewayServiceApplication.java)                            |
-| `auditevents`   | Audit Events                                       | `InMemoryAuditEventRepository` bean + auditing auth manager ([§5](#security))                                                                                                                   |
-| `sbom`          | SBOM                                               | root `cyclonedx-maven-plugin` writes `META-INF/sbom/application.cdx.json` at build time                                                                                                         |
-| `quartz`        | Quartz                                             | `spring.quartz.job-store-type: memory` + `HeartbeatJob` ([§7](#quartz-logging-config))                                                                                                          |
-
-- ***`startup` only exists when launched via `main()`*** — `@SpringBootTest` builds its own `SpringApplication` and
-  skips `main()`, so there is no `BufferingApplicationStartup` and `/actuator/startup` is absent in tests.
-- ***No `jolokia`*** — `jolokia-support-springboot` is servlet-only; the servlet modules (user/order/product/eureka)
-  expose JMX via Jolokia, the WebFlux gateway (and `admin-server`) cannot, so SBA's JMX tab is missing here.
-- ***Mutating endpoints*** — `shutdown`, `restart`, `refresh` and `env` POST change the running process; acceptable only
-  because they sit behind Basic auth on a laptop.
-
-```bash
-curl -u admin:admin http://localhost:8080/actuator/gateway/routes
-curl -u admin:admin "http://localhost:8080/actuator/auditevents?type=AUTHENTICATION_SUCCESS"
-curl -u admin:admin http://localhost:8080/actuator/httpexchanges
-curl -u admin:admin -o gateway.hprof http://localhost:8080/actuator/heapdump
-curl -u admin:admin -X POST http://localhost:8080/actuator/refresh
-```
-
-### Health probes, info and tags
-
-- ***Probes*** — `management.endpoint.health.probes.enabled: true` adds public `/actuator/health/liveness` and
-  `/actuator/health/readiness` (SBA Details → Health groups).
-- ***Info*** — `info.app.*` (name, description, `tier: edge`, environment) plus the `java`, `os`, `process` contributors
-  (`management.info.*.enabled`) → SBA Details → Info.
-- ***Tags*** — `eureka.instance.metadata-map.tags.environment` (`APP_ENV`, default `local`) and `tags.tier: edge` →
-  badges in SBA's application list.
-- Custom health indicators and metrics live in [order-service](../order-service/README.md) only.
-
-<a id="quartz-logging-config"></a>
-
-## <span style="color:hsl(171,80%,58%)">7. ⏱️ Quartz job, logging and configuration</span>
-
-**Quartz demo job** ([job/](src/main/java/com/learning/discovery/gateway/job)):
-
-- ***`HeartbeatJob`*** ([HeartbeatJob.java](src/main/java/com/learning/discovery/gateway/job/HeartbeatJob.java)) —
-  extends `QuartzJobBean`, logs `Heartbeat from gateway-service (fire time ...)` at INFO.
-- ***`QuartzConfig`*** ([QuartzConfig.java](src/main/java/com/learning/discovery/gateway/job/QuartzConfig.java)) —
-  `JobDetail` `demo.heartbeatJob` (`storeDurably()`), `Trigger` `demo.heartbeatTrigger` with
-  `SimpleScheduleBuilder.repeatMinutelyForever()`.
-- ***In-memory store*** — `spring.quartz.job-store-type: memory`; nothing persisted, schedule resets on restart. The job
-  exists purely so SBA's Quartz view has something to show.
-
-**File logging:**
-
-- ***`logging.file.name: logs/gateway-service.log`*** — relative to the process working directory; enables
-  `/actuator/logfile`.
-- ***Banner*** — [banner.txt](src/main/resources/banner.txt) prints "GATEWAY" plus project metadata and the gateway URL
-  `http://localhost:${server.port}`.
-
-**Annotated [application.yml](src/main/resources/application.yml) excerpt:**
-
-<details><summary><h2><code><b>APPLICATION.YML — CLICK TO VIEW</b></code></h2></summary>
-
-```yaml
-spring:
-  application:
-    name: gateway-service            # Eureka app name GATEWAY-SERVICE
-  security:
-    user:
-      name: ${ACTUATOR_USER:admin}
-      password: ${ACTUATOR_PASSWORD:admin}
-      roles: ACTUATOR
-  quartz:
-    job-store-type: memory           # backs /actuator/quartz
-  cloud:
-    gateway:
-      server:
-        webflux:                     # Spring Cloud 2025.x property prefix (was spring.cloud.gateway.routes)
-          routes:                    # no RemoveRequestHeader: Authorization reaches the backend
-            - id: user-service
-              uri: lb://USER-SERVICE # service ID, resolved via Eureka + LoadBalancer
-              predicates:
-                - Path=/api/users/**
-            # order-service, product-service: same shape
-
-server:
-  port: 8080
-
-eureka:
-  server:
-    instances: [ localhost:8761, 127.0.0.1:8762, 127.0.0.2:8763 ]   # registry nodes, same list in every module
-  client:
-    service-url:                     # Eureka server is Basic-secured too
-      defaultZone: http://${…}@${eureka.server.instances[0]}/eureka/,http://${…}@${eureka.server.instances[1]}/eureka/,http://${…}@${eureka.server.instances[2]}/eureka/
-  instance:
-    lease-renewal-interval-in-seconds: 10      # heartbeat every 10 s (default 30)
-    lease-expiration-duration-in-seconds: 30   # (default 90)
-    prefer-ip-address: true          # register IP, not hostname
-    metadata-map:                    # SBA reads these to poll the secured actuator
-      user.name: ${spring.security.user.name}
-      user.password: ${spring.security.user.password}
-
-logging:
-  file:
-    name: logs/${spring.application.name}.log   # /actuator/logfile
-
-management:
-  endpoint:
-    gateway:
-      access: unrestricted
-    heapdump:
-      access: unrestricted
-    shutdown / restart / refresh:
-      access: unrestricted           # SBA buttons (shown collapsed here)
-    env:
-      post:
-        enabled: true
-    health:
-      show-details: always
-```
-
-</details>
-
 <a id="tests"></a>
 
-## <span style="color:hsl(0,80%,58%)">8. 🧪 Tests</span>
+## <span style="color:hsl(0,80%,58%)">8. 🧪 <a name="h-08-tests"><img src="images/icons/heading/README/08-tests.svg" height="36" align="middle" alt="Tests"></a></span>
 
-[GatewayServiceApplicationIT.java](src/test/java/com/learning/discovery/gateway/GatewayServiceApplicationIT.java) —
-`@SpringBootTest(webEnvironment = RANDOM_PORT)` + `@AutoConfigureWebTestClient` +
-`@ActiveProfiles("test")`; [application-test.yml](src/test/resources/application-test.yml) sets
-`eureka.client.enabled: false` so no registry is needed.
+```bash
+mvn -pl gateway-service verify
+```
+
+[GatewayServiceApplicationIT](src/test/java/com/learning/discovery/gateway/GatewayServiceApplicationIT.java) starts the
+whole gateway on a random port, with the Eureka client switched off:
 
 | Test                                              | Checks                                                                                                                                                                   |
 |---------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -646,7 +458,7 @@ management:
 | `quartzHeartbeatJobIsRegistered`                  | `GET /actuator/quartz/jobs/demo/heartbeatJob` → 200, `$.name == "heartbeatJob"`                                                                                          |
 | `aggregatedSwaggerUiListsTheServiceSpecs`         | `/swagger-ui.html` → 3xx; `/v3/api-docs/swagger-config` lists 3 `urls`, `order-service` → `/api-docs/order-service`                                                       |
 
-Load-balancing strategies ([§2](#lb-strategies)), package `loadbalancer`:
+The load-balancing strategies of [section 3](#lb-strategies) have tests of their own:
 
 | Test class | Checks |
 |---|---|
@@ -655,38 +467,29 @@ Load-balancing strategies ([§2](#lb-strategies)), package `loadbalancer`:
 | `WeightedLoadBalancerTest` | 3:1 weights give A A B A; equal weights act as round robin; bad weights count as 1 |
 | `InFlightTrackingFilterTest` | count goes up while a request is open and back down on success, error and client disconnect |
 
-- ***Not covered*** — actual proxying through `lb://` routes (would need registered backends or a stubbed
-  `ServiceInstanceListSupplier`), so the strategies have not been observed against live instances by a test.
-- ***Run*** — `mvn -pl gateway-service verify` (failsafe runs `*IT` in `integration-test`;
-  see [root README §5](../README.md#tests)).
+**Not covered:** a real request through an `lb://` route, because that needs a registered backend. The commands in
+[section 4](#run-and-credentials) check it by hand.
 
 <a id="gotchas"></a>
 
-## <span style="color:hsl(306,80%,58%)">9. ⚠️ Gotchas</span>
+## <span style="color:hsl(306,80%,58%)">9. ⚠️ <a name="h-09-gotchas"><img src="images/icons/heading/README/09-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
 
-- ***503 Service Unavailable on `/api/**`*** — the gateway authenticated you but LoadBalancer found no instance for
-  `USER-SERVICE` etc.: backend not started, not yet registered, or the gateway's registry cache hasn't refreshed (up
-  to ~30s, plus Eureka's own response cache). Check https://localhost:8761 and retry.
-- ***401 from the gateway*** — missing/wrong Basic creds, or `ACTUATOR_USER/ACTUATOR_PASSWORD` set differently from what
-  the client sends.
-- ***401 that came from the backend*** — gateway and backend run with different credentials; the forwarded header passes
-  the gateway but fails downstream. Keep the env vars identical across modules.
-- ***Eureka registration fails with 401*** — `eureka-server` uses the same creds; mismatched values break the
-  `defaultZone` URL.
-- ***Lombok is not on the classpath*** — unlike user/order/product, this module's [pom.xml](pom.xml) has no Lombok; use
-  plain SLF4J `LoggerFactory` (as `HeartbeatJob` does), constructors and records.
-- ***Changing `spring.application.name` breaks `lb://` for others, not for itself*** — renaming a backend (e.g.
-  `user-service`) changes its Eureka ID, so `lb://USER-SERVICE` here resolves to nothing (503); renaming the gateway
-  only changes its own registration and log file name.
-- ***Servlet-only features don't work here*** — no Jolokia, no `spring-boot-starter-web`, no `HttpSecurity`; adding
-  `spring-boot-starter-web` would conflict with the WebFlux gateway server.
-- ***Old property prefix*** — Spring Cloud 2025.x (as of 2026) moved routes to
-  `spring.cloud.gateway.server.webflux.routes`; copying older examples that use `spring.cloud.gateway.routes` is
-  deprecated and should not be relied on.
+| You see                                              | Why                                                                                                     | What to do                                                                       |
+|------------------------------------------------------|---------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| `503 Service Unavailable` on `/api/**`               | no instance has that name: the service isn't started, or not in the gateway's copy yet                  | check https://localhost:8761, wait up to a minute, try again                     |
+| `500 Internal Server Error`, `Connection refused` in the log | the chosen instance is gone but still in the gateway's copy                                     | wait; [root FAQ 12.9](../README.md#faq-worst-case-detection) says how long       |
+| `401`, although the password is right for the gateway | the service has other credentials than the gateway                                                    | set `ACTUATOR_USER` and `ACTUATOR_PASSWORD` the same for every module            |
+| the gateway doesn't appear in the registry, `401` in its log | the same, between the gateway and `eureka-server`                                               | the same                                                                         |
+| a renamed service is no longer found                 | `spring.application.name` is the name in the registry, and the route still has the old one              | change the route too                                                             |
+| routes copied from an older example do nothing       | the prefix is now `spring.cloud.gateway.server.webflux.routes`; it was `spring.cloud.gateway.routes` before 2025 (as of 2026) | use the new prefix                                          |
+
+**Servlet libraries don't belong here.** `spring-boot-starter-web`, `HttpSecurity` and Jolokia are for the servlet
+stack, and adding the starter would conflict with the gateway's own server. The module also has no Lombok, unlike the
+three services, so classes here create their logger with `LoggerFactory`.
 
 <a id="qa"></a>
 
-## <span style="color:hsl(116,80%,58%)">10. ❓ Q&A</span>
+## <span style="color:hsl(116,80%,58%)">10. ❓ <a name="h-10-q-a"><img src="images/icons/heading/README/10-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-actuator-route-injection"></a>
 
@@ -697,7 +500,7 @@ holding the credentials do to the route table, and why is that worse than on a b
   `POST /actuator/gateway/refresh`, adds a live route to ***any*** URI — no restart, no config change in Git.
   `POST /actuator/env` + `POST /actuator/refresh` does the same via properties.
 - ***Why the gateway is the worst place for this***:
-  - ***Credential exfiltration*** — routes forward the caller's `Authorization` header unchanged ([§5](#security)).
+  - ***Credential exfiltration*** — routes forward the caller's `Authorization` header unchanged ([section 5](#security)).
     A route `Path=/api/users/**` → `https://attacker.example` (ordered before the real one) harvests every user's
     Basic credentials while still proxying the response, so nobody notices.
   - ***SSRF*** — a route to `http://169.254.169.254/` or an internal admin port turns the gateway into a proxy into
@@ -836,7 +639,7 @@ routes; a gateway-only canary leaks, because `order-service` reaches `user-servi
 
 - ***Option A: gateway `Weight` predicate*** — register v2 under a separate service ID (`USER-SERVICE-V2`), two
   routes in one weight group (`Weight=users, 95` / `Weight=users, 5`). Simple and visible in
-  `/actuator/gateway/routes`, but `order-service`'s `UserClient` (`http://USER-SERVICE`) never sees v2, so the
+  `/actuator/gateway/routes`, but `order-service`'s `UserClient` (`https://USER-SERVICE`) never sees v2, so the
   canary only covers external traffic.
 - ***Option B: metadata-aware load balancing*** — keep one service ID; v2 instances register with
   `eureka.instance.metadata-map.version: v2`. A custom `ServiceInstanceListSupplier` (or `ReactorLoadBalancer`) in
@@ -866,15 +669,16 @@ routes; a gateway-only canary leaks, because `order-service` reaches `user-servi
 **Q6. 🔥 What are the drawbacks of Spring Cloud LoadBalancer, which picks the instance for every `lb://` route here?**
 
 - ***Where it comes from here*** — `gateway-service/pom.xml` doesn't declare it: `spring-cloud-starter-loadbalancer`
-  arrives transitively (5.0.3 as of 2026). For each `lb://USER-SERVICE` request the gateway's
-  `ReactiveLoadBalancerClientFilter` asks a `RoundRobinLoadBalancer` for an instance from Eureka's cached list
+  arrives transitively (5.0.4 as of 2026). For each `lb://` request the gateway's `ReactiveLoadBalancerClientFilter`
+  asks the balancer [configured for that service](#lb-strategies) for an instance from Eureka's cached list
   (root [FAQ: load balancing](../README.md#faq-load-balancing), [why LoadBalancer](../README.md#faq-why-loadbalancer)).
-  There's no `spring.cloud.loadbalancer.*` config in this module, so everything below runs on defaults.
+  This module sets no `spring.cloud.loadbalancer.*` property, so caching, health checks and retries run on their
+  defaults.
 - ***Drawbacks***
 
 | # | Drawback | What it means in this module |
 |---|---|---|
-| 1 | ***Blind algorithms*** — only round robin and random are built in | No least-connections or latency awareness: an instance stuck on slow Postgres queries still gets every Nth request |
+| 1 | ***Blind algorithms*** — only round robin and random are built in | An instance stuck on slow Postgres queries still gets every Nth request. That's why this module brings its own `least-in-flight` for `PRODUCT-SERVICE`; the other two services still have the drawback |
 | 2 | ***Stale instance list*** — three caches stack up | Eureka eviction (~60–90 s after a crash, [eureka Q2](../eureka-server/README.md#qa-crash-eviction-timeline)) + this gateway's registry fetch (default 30 s, not overridden here) + the balancer's own cache (`spring.cloud.loadbalancer.cache.ttl`, default 35 s) → a dead instance can keep getting traffic for a minute or more ([root FAQ: worst case](../README.md#faq-worst-case-detection)) |
 | 3 | ***No outlier ejection*** | An instance that is `UP` in Eureka but returns 500s keeps its full share. Envoy-style meshes eject it automatically; here you need a circuit breaker plus retry ([Q4](#qa-edge-rate-limit-breaker)) |
 | 4 | ***No retry by default*** | No `Retry` filter on these routes, so a request that lands on a dead instance fails to the client. `spring.cloud.loadbalancer.retry.*` applies to `@LoadBalanced` clients; the gateway's own `Retry` route filter is the gateway equivalent (idempotent methods only) |
@@ -906,7 +710,7 @@ routes; a gateway-only canary leaks, because `order-service` reaches `user-servi
 **Q8. Which load-balancing strategies does Spring Cloud LoadBalancer offer, and how would you switch the gateway to one?**
 
 - ***Two layers*** — an ***algorithm*** picks one instance; ***instance-list filters*** first narrow down which
-  instances the algorithm can pick from. Names below checked against `spring-cloud-loadbalancer` 5.0.3 (as of 2026).
+  instances the algorithm can pick from. Names below checked against `spring-cloud-loadbalancer` 5.0.4 (as of 2026).
 
 | Layer | Strategy | What it does | How to enable |
 |---|---|---|---|
@@ -933,11 +737,11 @@ spring:
 ```
 
 - ***Switch one service only*** — this gateway does it with one property per service, see
-  [Load-balancing strategy per service](#lb-strategies). The plain Spring Cloud way is a
+  [section 3](#lb-strategies). The plain Spring Cloud way is a
   `@LoadBalancerClient(name = "USER-SERVICE", configuration = UserLbConfig.class)`
   whose config class is ***not*** component-scanned (otherwise it applies to every service); each service ID gets its own
   child context on first use. Full mechanics and a custom-algorithm example:
-  [learning-architecture-design-pattern-microservice.md §18](https://github.com/himnay/learning/blob/main/learning-architecture-design-pattern-microservice.md#18-how-does-client-side-load-balancing-work-spring-cloud-loadbalancer).
+  [learning-architecture-design-pattern-microservice.md §9](https://github.com/himnay/learning/blob/main/learning-architecture-design-pattern-microservice.md#18-how-does-client-side-load-balancing-work-spring-cloud-loadbalancer).
 - ***Pick by problem*** — dead instances lingering → `health-check` + `Retry` filter; multi-zone → `zone-preference`;
   mixed instance sizes or canary → `weighted` ([Q5](#qa-canary-release)); hundreds of instances → `subset`;
   slow-instance avoidance → custom algorithm or a service mesh.

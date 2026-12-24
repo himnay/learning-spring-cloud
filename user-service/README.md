@@ -1,77 +1,55 @@
 # <span style="color:hsl(201,80%,58%)">user-service</span>
 
 <a id="table-of-contents"></a>
+
 ## <span style="color:hsl(151,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
-1. 🧩 [Overview](#overview)
-2. 🚀 [Run and credentials](#run-and-credentials)
-3. 🔎 [Eureka registration](#eureka-registration)
+1. 🧩 [Overview and REST API](#overview)
+2. 🚀 [Run it](#run-and-credentials)
+3. 🔎 [How other services find it](#eureka-registration)
 4. 🔐 [Security](#security)
-5. 📊 [Actuator endpoints and Spring Boot Admin views](#actuator-endpoints)
-6. ⏱️ [Quartz demo job, file logging, application.yml](#quartz-logging-config)
-7. 🧪 [Tests](#tests)
-8. ⚠️ [Gotchas](#gotchas)
-9. ❓ [Q&A](#qa)
-    - 9.1 [What are the different ways Spring Boot Admin can call `user-service`, and what does `user-service` need for each?](#qa-sba-call-options)
-    - 9.2 🔥 [`order-service` maps this API onto its own `UserSummary(id, name, email)` record — what happens when `user-service` adds, renames or retypes a field, and how do you catch it before production?](#qa-contract-drift-usersummary)
-    - 9.3 🔥 [Add `POST /api/users` on top of `email … UNIQUE` — why do case, a check-then-insert race and the current `id` column each break it, and what should the API return?](#qa-email-uniqueness-create)
-    - 9.4 🔥 [Any authenticated caller can read any user by a sequential id — what is this vulnerability called, why can't the gateway fix it, and how do you fix it in this service?](#qa-object-level-authorization)
-    - 9.5 🔥🔥 [Reads on `user-service` grow 20× — do you add Postgres read replicas, and if so how do you route reads, keep read-your-writes and survive a failover?](#qa-read-replicas-routing)
-    - 9.6 🔥🔥 [A user asks to be erased (GDPR) — design deletion across `user-service`, `order-service`, logs, traces and backups](#qa-gdpr-erasure-design)
+5. 📊 [Operations](#actuator-endpoints)
+6. 🧪 [Tests](#tests)
+7. ⚠️ [Gotchas](#gotchas)
+8. ❓ [Q&A](#qa)
+    - 8.1 [What are the different ways Spring Boot Admin can call `user-service`, and what does `user-service` need for each?](#qa-sba-call-options)
+    - 8.2 🔥 [`order-service` maps this API onto its own `UserSummary(id, name, email)` record — what happens when `user-service` adds, renames or retypes a field, and how do you catch it before production?](#qa-contract-drift-usersummary)
+    - 8.3 🔥 [Add `POST /api/users` on top of `email … UNIQUE` — why do case, a check-then-insert race and the current `id` column each break it, and what should the API return?](#qa-email-uniqueness-create)
+    - 8.4 🔥 [Any authenticated caller can read any user by a sequential id — what is this vulnerability called, why can't the gateway fix it, and how do you fix it in this service?](#qa-object-level-authorization)
+    - 8.5 🔥🔥 [Reads on `user-service` grow 20× — do you add Postgres read replicas, and if so how do you route reads, keep read-your-writes and survive a failover?](#qa-read-replicas-routing)
+    - 8.6 🔥🔥 [A user asks to be erased (GDPR) — design deletion across `user-service`, `order-service`, logs, traces and backups](#qa-gdpr-erasure-design)
 
-Eureka client exposing a read-only `/api/users` API. One of the 6 modules of the
-service-discovery demo — see the root [../README.md](../README.md) for the
-whole picture (Eureka, gateway, Spring Boot Admin, run order).
+Serves users from its own Postgres, on port 8081. It is the plainest of the services, which makes it a good place to
+start reading: a controller, a service, a repository, and the configuration every service here needs. It calls nobody,
+but two others call it: the gateway, and `order-service` when it wants to know who placed an order.
 
-> 🔒 ***HTTPS only*** on `:8081` (`server.ssl.bundle: ${app.tls.server-bundle}` → bundle `service-identity`); registers in Eureka as `https://127.0.0.1:8081`
-> (`secure-port-enabled`, `ip-address`), and calls the registry over mutual TLS with its own certificate,
-> `CN=user-service`, from the same bundle ([`EurekaClientTlsConfig`](src/main/java/com/learning/discovery/user/config/EurekaClientTlsConfig.java)).
-> Callers authenticate with their own certificate too (mutual TLS, `server.ssl.client-auth: want`): [`ClientCertificateSubjectFilter`](src/main/java/com/learning/discovery/user/config/ClientCertificateSubjectFilter.java) allows the subjects in
-> `app.tls.client-cert.allowed-subjects` (`gateway-service`, `order-service`, `admin-server`), answers any other certificate with `403`, and lets certificate-less
-> callers (browser, curl) through to Basic/form login.
-> Run `./certs/generate-certs.sh` once; `curl` needs `--cacert certs/out/ca.crt` (or `export CURL_CA_BUNDLE=certs/out/ca.crt`).
-> Full guide: root [§9](../README.md#https).
+What all services share (registry, passwords, certificates, build) is in the [root README](../README.md).
 
 <a id="overview"></a>
 
-<a id="1--overview"></a>
-## <span style="color:hsl(288,80%,58%)">1. 🧩 <a name="h-01-overview"><img src="images/icons/heading/README/01-overview.svg" height="36" align="middle" alt="Overview"></a></span>
+## <span style="color:hsl(288,80%,58%)">1. 🧩 <a name="h-01-overview-and-rest-api"><img src="images/icons/heading/README/01-overview-and-rest-api.svg" height="36" align="middle" alt="Overview and REST API"></a></span>
 
-- ***Role:*** a plain Spring MVC microservice that registers with Eureka as `USER-SERVICE` and serves users from its own
-  Postgres (Flyway-seeded, see [docker-compose.yaml](docker-compose.yaml) on host port 5434).
-- ***Port:*** `8081` (`server.port` in [application.yml](src/main/resources/application.yml)).
-- ***Called by:*** `gateway-service` (route `/api/users/**` → `lb://USER-SERVICE`) and ***`order-service` directly*** —
-  its `UserClient` uses base URL `http://USER-SERVICE` resolved through Eureka + Spring Cloud LoadBalancer, sending HTTP
-  Basic credentials on every call (no gateway hop).
+| Request                | Returns                                                                                              |
+|------------------------|------------------------------------------------------------------------------------------------------|
+| `GET /api/users`       | all users                                                                                            |
+| `GET /api/users/{id}`  | one user; `404` if the id is unknown, `400` if it isn't a number                                     |
 
-### <span style="color:hsl(20,80%,58%)">Stack (as of 2026)</span>
+Both need the login. Errors come back as `application/problem+json`, written by
+[`ApiExceptionHandler`](src/main/java/com/learning/discovery/user/controller/ApiExceptionHandler.java). The API can be
+tried in [Swagger UI](https://localhost:8081/swagger-ui.html).
 
-| Concern        | Dependency ([pom.xml](pom.xml))                                                                        |
-|----------------|--------------------------------------------------------------------------------------------------------|
-| Web            | `spring-boot-starter-webmvc` (Spring Boot 4.x, servlet stack)                                          |
-| Discovery      | `spring-cloud-starter-netflix-eureka-client` (Spring Cloud 2025.1.3)                                   |
-| Persistence    | `spring-boot-starter-data-jdbc`, `spring-boot-starter-flyway` + `flyway-database-postgresql`, `postgresql`, `spring-boot-docker-compose` (optional) |
-| Client-side LB | `spring-cloud-starter-loadbalancer`                                                                    |
-| Ops            | `spring-boot-starter-actuator`, `jolokia-support-springboot` 2.6.3 (version from `learning-bom` 3.1.0) |
-| Tracing        | `spring-boot-starter-opentelemetry` → OTLP to [../zipkin-server](../zipkin-server/README.md)           |
-| Security       | `spring-boot-starter-security`                                                                         |
-| Scheduling     | `spring-boot-starter-quartz` (in-memory job store)                                                     |
-| API docs       | `springdoc-openapi-starter-webmvc-ui` → https://localhost:8081/swagger-ui.html                          |
-| Boilerplate    | Lombok (`@Slf4j` in the Quartz job)                                                                    |
-| Tests          | `spring-boot-starter-webmvc-test`, `spring-boot-starter-security-test`, `spring-boot-testcontainers` + Testcontainers Postgres |
+A request passes through three small classes:
+[`UserController`](src/main/java/com/learning/discovery/user/controller/UserController.java) →
+[`UserService`](src/main/java/com/learning/discovery/user/service/UserService.java) →
+[`UserRepository`](src/main/java/com/learning/discovery/user/repository/UserRepository.java). The repository is a
+Spring Data JDBC interface without any code. It maps rows of the table `users` to a record:
 
-### <span style="color:hsl(80,80%,50%)">REST API</span>
+```java
+@Table("users")
+public record User(@Id Long id, String name, String email) {}
+```
 
-| Method | Path              | Response                                                                          | Source                                                                                          |
-|--------|-------------------|-----------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|
-| `GET`  | `/api/users`      | JSON array of all users (5 seeded by Flyway)                                      | [UserController.java](src/main/java/com/learning/discovery/user/controller/UserController.java) |
-| `GET`  | `/api/users/{id}` | single user, or ***`404`*** via `ResponseStatusException` ("User {id} not found"), rendered as `application/problem+json` by `ApiExceptionHandler` | same                                                                                            |
-
-- ***Data source:*** Postgres through Spring Data JDBC — `UserRepository extends ListCrudRepository<User, Long>`,
-  called by `UserService`; table `users` created and seeded by Flyway (`db/migration/V1__create_users.sql`,
-  `V2__seed_users.sql`). Read-only API, no writes.
-- Model is a Java record [User.java](src/main/java/com/learning/discovery/user/model/User.java):
-  `@Table("users") User(@Id Long id, String name, String email)`.
+There is no way to add or change a user. Flyway inserts these five:
 
 | id | name  | email             |
 |----|-------|-------------------|
@@ -81,287 +59,148 @@ whole picture (Eureka, gateway, Spring Boot Admin, run order).
 | 4  | Dave  | dave@example.com  |
 | 5  | Erin  | erin@example.com  |
 
-- Both endpoints ***require HTTP Basic*** (see [§4](#security)).
-- Entry point [UserServiceApplication.java](src/main/java/com/learning/discovery/user/UserServiceApplication.java) uses
-  a package-private `static void main` (Java 25 instance-main style) and installs a `BufferingApplicationStartup`.
-- Custom [banner.txt](src/main/resources/banner.txt) prints project metadata and the Swagger UI URL at startup.
+<details><summary>Dependencies (as of 2026)</summary>
+
+| For             | Dependency in [pom.xml](pom.xml)                                                                                       |
+|-----------------|--------------------------------------------------------------------------------------------------------------------------|
+| web             | `spring-boot-starter-webmvc`, `springdoc-openapi-starter-webmvc-ui`                                                      |
+| registry        | `spring-cloud-starter-netflix-eureka-client`                                                                             |
+| database        | `spring-boot-starter-data-jdbc`, `spring-boot-starter-flyway`, `flyway-database-postgresql`, `postgresql`, `spring-boot-docker-compose` (optional) |
+| login           | `spring-boot-starter-security`                                                                                           |
+| operations      | `spring-boot-starter-actuator`, `spring-boot-starter-quartz`, `spring-boot-starter-opentelemetry`, `jolokia-support-springboot` |
+| tests           | `spring-boot-starter-webmvc-test`, `spring-boot-starter-security-test`, `spring-boot-testcontainers`, `testcontainers-postgresql` |
+
+Spring Boot 4.1.2 and Spring Cloud 2025.1.4; all versions [come from the parent](../README.md#parent--bom-chain).
+
+</details>
 
 <a id="run-and-credentials"></a>
 
-<a id="2--run-and-credentials"></a>
-## <span style="color:hsl(66,80%,50%)">2. 🚀 <a name="h-02-run-and-credentials"><img src="images/icons/heading/README/02-run-and-credentials.svg" height="36" align="middle" alt="Run and credentials"></a></span>
+## <span style="color:hsl(66,80%,50%)">2. 🚀 <a name="h-02-run-it"><img src="images/icons/heading/README/02-run-it.svg" height="36" align="middle" alt="Run it"></a></span>
 
-- ***Start `eureka-server` first*** (root [run order](../README.md#run-order)), then:
+Docker must be running, and [the registry should be up](../README.md#run-order). Then, from the repo root:
 
 ```bash
-cd learning-spring-cloud
 mvn -pl user-service spring-boot:run
-```
 
-- ***Credentials:*** one in-memory user from `spring.security.user.*`, default `admin`/`admin`, role `ACTUATOR`.
-  Override with env vars:
-
-```bash
-ACTUATOR_USER=ops ACTUATOR_PASSWORD=s3cret mvn -pl user-service spring-boot:run
-```
-
-- The same values feed the Eureka `defaultZone` URL and the metadata-map, so ***every module must use the same pair***
-  (they all read the same env vars).
-
-### <span style="color:hsl(20,80%,58%)">curl examples</span>
-
-```bash
-export CURL_CA_BUNDLE=certs/out/ca.crt   # dev CA: registry, order, product serve HTTPS (root README §9)
-# direct
-curl -u admin:admin https://localhost:8081/api/users
+export CURL_CA_BUNDLE=certs/out/ca.crt
 curl -u admin:admin https://localhost:8081/api/users/2
-curl -u admin:admin -i https://localhost:8081/api/users/999   # 404
-curl -i https://localhost:8081/api/users                       # 401, no credentials
-curl https://localhost:8081/actuator/health                    # public
+curl -u admin:admin -i https://localhost:8081/api/users/999            # 404
+curl -i https://localhost:8081/api/users                               # 401, no login
+curl https://localhost:8081/actuator/health                            # public
 
-# via gateway-service (8080) -> lb://USER-SERVICE
-curl -u admin:admin http://localhost:8080/api/users
-
-# via order-service, which calls user-service itself
-curl -u admin:admin https://localhost:8082/api/orders/1/with-user
+curl -u admin:admin http://localhost:8080/api/users                    # through the gateway
+curl -u admin:admin https://localhost:8082/api/orders/101/with-user    # through order-service
 ```
 
-### <span style="color:hsl(80,80%,50%)">Two instances for the load-balancing demo</span>
+### The database starts by itself
 
-- Start a second copy on another port; both register under `USER-SERVICE` with different instance IDs
-  (`host:user-service:port`):
-
-```bash
-mvn -pl user-service spring-boot:run                                            # 8081
-mvn -pl user-service spring-boot:run -Dspring-boot.run.arguments=--server.port=8091
-```
-
-- Eureka dashboard (https://localhost:8761) shows `USER-SERVICE` with 2 instances; repeated calls through the gateway or
-  `order-service` are spread ***round-robin*** by Spring Cloud LoadBalancer (watch both consoles / log files).
-- Allow up to ~30s for clients' registry caches to see the new instance.
+At startup, `spring-boot-docker-compose` runs [docker-compose.yaml](docker-compose.yaml) and connects to the Postgres
+in it, on host port 5434. Flyway then creates the table and inserts the rows above
+([migrations](src/main/resources/db/migration/)). With `java -jar`, start the container yourself; the
+[order-service README](../order-service/README.md#run) explains the details, which are the same here.
 
 <a id="eureka-registration"></a>
 
-<a id="3--eureka-registration"></a>
-## <span style="color:hsl(25,80%,58%)">3. 🔎 <a name="h-03-eureka-registration"><img src="images/icons/heading/README/03-eureka-registration.svg" height="36" align="middle" alt="Eureka registration"></a></span>
+## <span style="color:hsl(25,80%,58%)">3. 🔎 <a name="h-03-how-other-services-find-it"><img src="images/icons/heading/README/03-how-other-services-find-it.svg" height="36" align="middle" alt="How other services find it"></a></span>
+
+At startup the service registers as `USER-SERVICE`, from `spring.application.name`. This part of `application.yml`
+decides what others learn about it:
 
 ```yaml
 eureka:
-  server:
-    instances: [ localhost:8761, 127.0.0.1:8762, 127.0.0.2:8763 ]   # registry nodes, same list in every module
-  client:
-    service-url:
-      defaultZone: http://${…}@${eureka.server.instances[0]}/eureka/,http://${…}@${eureka.server.instances[1]}/eureka/,http://${…}@${eureka.server.instances[2]}/eureka/
   instance:
-    lease-renewal-interval-in-seconds: 10      # heartbeat every 10 s (default 30)
-    lease-expiration-duration-in-seconds: 30   # (default 90)
-    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10       # "I am alive", every 10 s
+    lease-expiration-duration-in-seconds: 30
+    prefer-ip-address: true                     # register an address, not a host name
+    ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
+    secure-port-enabled: true                   # callers must use https
+    non-secure-port-enabled: false
     metadata-map:
       "[user.name]": ${spring.security.user.name}
       "[user.password]": ${spring.security.user.password}
+      weight: ${INSTANCE_WEIGHT:1}
 ```
 
-- ***Credentialed `defaultZone`:*** `eureka-server` is itself behind HTTP Basic, so the user-info part of the URL makes
-  the Eureka client send an `Authorization` header on register / heartbeat / registry fetch.
-- ***`prefer-ip-address: true`:*** the instance registers its ***IP address*** instead of its hostname, so callers
-  (gateway, `order-service`, SBA) build URLs from it, avoiding unresolvable hostnames across machines/containers.
-  `ip-address: 127.0.0.1` pins it to an address in the certificate SAN, so callers build `https://127.0.0.1:8081`
-  (the LAN IP would fail hostname verification).
-- ***Metadata-map credentials:*** Spring Boot Admin discovers this instance from Eureka and reads the `user.name` /
-  `user.password` metadata keys to authenticate its calls to `/actuator/**`.
-- ***Why `"[user.name]"`:*** in Spring Boot relaxed binding a `.` in a YAML key means nesting, so `user.name:` would
-  bind as map key `user` → `name`. The ***bracket notation*** keeps the dot as part of a single literal map key
-  `user.name`, which is exactly what SBA looks up. Quotes are needed because `[` starts a flow sequence in YAML.
-- Tests disable the client entirely (`eureka.client.enabled: false`
-  in [application-test.yml](src/test/resources/application-test.yml)).
+- **The address must be in the certificate.** Callers build `https://127.0.0.1:8081` from this entry and check it
+  against the certificate, which lists `127.0.0.1` but not your LAN address.
+- **The metadata is for others to read.** Spring Boot Admin takes the login from it, and the gateway the
+  [weight](../gateway-service/README.md#lb-strategies).
+
+The brackets in `"[user.name]"` keep the dot as part of the key. The other modules write plain `user.name:`, which
+gives the same result here, because the map holds only strings.
+
+### A second instance
+
+```bash
+mvn -pl user-service spring-boot:run -Dspring-boot.run.arguments=--server.port=8091
+```
+
+It registers under the same name, so callers now have two instances to choose from. The
+[root README](../README.md#load-balancing) shows how the gateway spreads the requests, and how to check it. Give the
+callers up to a minute to notice the new one.
 
 <a id="security"></a>
 
-<a id="4--security"></a>
 ## <span style="color:hsl(339,80%,58%)">4. 🔐 <a name="h-04-security"><img src="images/icons/heading/README/04-security.svg" height="36" align="middle" alt="Security"></a></span>
 
-Defined in [SecurityConfig.java](src/main/java/com/learning/discovery/user/config/SecurityConfig.java) as a single
-`SecurityFilterChain` bean:
+A request has to pass two checks: whose certificate, then whose password. The [root README](../README.md#https)
+explains both; these are the rules of this service.
+
+**Certificate:** `gateway-service`, `order-service` and `admin-server` may call. Any other certificate gets `403`. A
+caller without one, such as curl, goes on to the password check.
+
+**Password:** [SecurityConfig](src/main/java/com/learning/discovery/user/config/SecurityConfig.java) asks for HTTP
+Basic everywhere except on the public paths:
 
 ```java
 http
     .authorizeHttpRequests(auth -> auth
-        .requestMatchers("/actuator/health/**", "/actuator/info",
-                         "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/error").permitAll()
+        .requestMatchers(security.publicPaths().toArray(String[]::new)).permitAll()   // app.security.public-paths
         .anyRequest().authenticated())
     .httpBasic(Customizer.withDefaults())
     .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**", "/actuator/**"))
     .build();
 ```
 
-| Rule                | Paths                                                   | Why                                                                                                                                  |
-|---------------------|---------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| ***permitAll***     | `/actuator/health/**`, `/actuator/info`                 | Eureka/SBA/load-balancer health probes without creds                                                                                 |
-| ***permitAll***     | `/swagger-ui.html`, `/swagger-ui/**`, `/v3/api-docs/**` | Swagger UI browsable without login                                                                                                   |
-| ***permitAll***     | `/error`                                                | error responses (e.g. the 404 body) are not turned into 401s                                                                         |
-| ***authenticated*** | everything else (`/api/**`, other actuator endpoints)   | HTTP Basic, user from `spring.security.user.*`                                                                                       |
-| ***CSRF ignored***  | `/api/**`, `/actuator/**`                               | stateless API clients and SBA POSTs (`/actuator/env`, `/refresh`, `/shutdown`, `/restart`, logger level changes) carry no CSRF token |
+| Public path                                        | Why                                                                                    |
+|----------------------------------------------------|----------------------------------------------------------------------------------------|
+| `/actuator/health/**`, `/actuator/info`            | probes have no password                                                                |
+| `/swagger-ui.html`, `/swagger-ui/**`, `/v3/api-docs/**` | the API can be read without a login; trying it still needs one                    |
+| `/error`                                           | otherwise a caller would get `401` instead of the real error                           |
 
-- ***No form login*** — only `httpBasic`; a request without credentials gets `401` with `WWW-Authenticate: Basic`.
-- ***Audit events:*** [ActuatorConfig.java](src/main/java/com/learning/discovery/user/config/ActuatorConfig.java)
-  registers an `InMemoryAuditEventRepository`; once that bean exists, Boot's security audit listener records
-  `AUTHENTICATION_SUCCESS` / `AUTHENTICATION_FAILURE` (and authorization failures) published by Spring Security, served
-  at `/actuator/auditevents` (SBA "Audit Log").
-
-```mermaid
-sequenceDiagram
-    participant C as Caller (curl / gateway / order-service)
-    participant U as user-service :8081
-    participant E as eureka-server :8761
-    participant S as admin-server (SBA) :8084
-    U->>E: register + heartbeat (Basic creds in defaultZone, metadata user.name/user.password)
-    C->>U: GET /api/users (Authorization: Basic admin:admin)
-    U->>U: BasicAuthenticationFilter -> authenticated -> AuditEvent AUTHENTICATION_SUCCESS
-    U-->>C: 200 [Alice, Bob, Carol, Dave, Erin]
-    C->>U: GET /api/users (no credentials)
-    U-->>C: 401 WWW-Authenticate: Basic
-    S->>E: fetch registry, read instance metadata creds
-    S->>U: GET /actuator/health (public)
-    S->>U: GET/POST /actuator/** (Basic from metadata, no CSRF token)
-    U-->>S: actuator JSON
-```
+There is no login page and no session. CSRF protection is off for the API and actuator, because their callers are
+programs that send the password themselves and have no CSRF token.
 
 <a id="actuator-endpoints"></a>
 
-<a id="5--actuator-endpoints-and-spring-boot-admin-views"></a>
-## <span style="color:hsl(116,80%,58%)">5. 📊 <a name="h-05-actuator-endpoints-and-spring-boot-admin-views"><img src="images/icons/heading/README/05-actuator-endpoints-and-spring-boot-admin-views.svg" height="36" align="middle" alt="Actuator endpoints and Spring Boot Admin views"></a></span>
+## <span style="color:hsl(116,80%,58%)">5. 📊 <a name="h-05-operations"><img src="images/icons/heading/README/05-operations.svg" height="36" align="middle" alt="Operations"></a></span>
 
-- ***Exposure:*** `management.endpoints.web.exposure.include` lists every endpoint below explicitly; all except
-  `health`/`info` need Basic auth.
-- ***`health.show-details: always`*** — full component details (disk, ping, discovery, etc.) even to anonymous callers.
-
-| Endpoint         | SBA view                     | Backing config in this module                                                                                                        |
-|------------------|------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `health`, `info` | Details / Health             | public; `show-details: always`                                                                                                       |
-| `heapdump`       | JVM → Heap dump              | `management.endpoint.heapdump.access: unrestricted`                                                                                  |
-| `logfile`        | Logfile                      | `logging.file.name: logs/user-service.log` (endpoint only exists when a log file is configured)                                      |
-| `env`            | Environment (view)           | exposed                                                                                                                              |
-| `env` POST       | Environment "Update" form    | `management.endpoint.env.post.enabled: true` (Spring Cloud Context)                                                                  |
-| `shutdown`       | "Shutdown" button            | `management.endpoint.shutdown.access: unrestricted`                                                                                  |
-| `restart`        | "Restart" button             | `management.endpoint.restart.access: unrestricted` (Spring Cloud Context)                                                            |
-| `refresh`        | Environment "Refresh"        | `management.endpoint.refresh.access: unrestricted` — re-binds `@ConfigurationProperties` / `@RefreshScope` beans                     |
-| `metrics`        | Metrics                      | exposed (Micrometer, auto-configured)                                                                                                |
-| `loggers`        | Loggers (change levels live) | exposed; POST works because CSRF is ignored on `/actuator/**`                                                                        |
-| `threaddump`     | Thread dump                  | exposed                                                                                                                              |
-| `mappings`       | Mappings                     | exposed                                                                                                                              |
-| `beans`          | Beans                        | exposed                                                                                                                              |
-| `configprops`    | Configuration properties     | exposed                                                                                                                              |
-| `httpexchanges`  | HTTP Exchanges               | `InMemoryHttpExchangeRepository` bean in [ActuatorConfig.java](src/main/java/com/learning/discovery/user/config/ActuatorConfig.java) |
-| `startup`        | Startup                      | `BufferingApplicationStartup(2048)` set in `main()` — ***only when started via `main`***                                             |
-| `auditevents`    | Audit Log                    | `InMemoryAuditEventRepository` bean in [ActuatorConfig.java](src/main/java/com/learning/discovery/user/config/ActuatorConfig.java)   |
-| `sbom`           | SBOM                         | `cyclonedx-maven-plugin` in the root [pom.xml](../pom.xml) writes `META-INF/sbom/application.cdx.json` at build time                 |
-| `quartz`         | Quartz (jobs/triggers)       | `spring-boot-starter-quartz` + demo job in [§6](#quartz-logging-config)                                                              |
-| `jolokia`        | JMX                          | `jolokia-support-springboot` 2.6.3 (JMX over HTTP)                                                                                   |
+The endpoints, and what each one is for, are in the [root README](../README.md#actuator-endpoints). Nothing is special
+here, except that readiness depends on the database: `/actuator/health/readiness` is `UP` only while Postgres answers.
 
 ```bash
-curl -u admin:admin https://localhost:8081/actuator                       # list of links
-curl -u admin:admin https://localhost:8081/actuator/quartz/jobs/demo/heartbeatJob
-curl -u admin:admin https://localhost:8081/actuator/auditevents
+curl https://localhost:8081/actuator/health/readiness
+curl -u admin:admin https://localhost:8081/actuator/auditevents            # who logged in
 curl -u admin:admin -X POST https://localhost:8081/actuator/loggers/com.learning \
-     -H 'Content-Type: application/json' -d '{"configuredLevel":"DEBUG"}'
+     -H 'Content-Type: application/json' -d '{"configuredLevel":"DEBUG"}'  # change a log level while running
 ```
-
-### <span style="color:hsl(20,80%,58%)">Health probes, info and tags</span>
-
-- ***Probes*** — `management.endpoint.health.probes.enabled: true` adds public `/actuator/health/liveness` and
-  `/actuator/health/readiness` (SBA Details → Health groups).
-- ***Info*** — `info.app.*` (name, description, `tier: backend`, environment) plus the `java`, `os`, `process`
-  contributors (`management.info.*.enabled`) → SBA Details → Info.
-- ***Tags*** — `eureka.instance.metadata-map.tags.environment` (`APP_ENV`, default `local`) and `tags.tier: backend` →
-  badges in SBA's application list.
-- Custom health indicators and metrics live in [order-service](../order-service/README.md) only.
 
 <a id="quartz-logging-config"></a>
 
-<a id="6--quartz-demo-job-file-logging-applicationyml"></a>
-## <span style="color:hsl(254,80%,58%)">6. ⏱️ <a name="h-06-quartz-demo-job-file-logging-application-yml"><img src="images/icons/heading/README/06-quartz-demo-job-file-logging-application-yml.svg" height="36" align="middle" alt="Quartz demo job, file logging, application.yml"></a></span>
-
-### <span style="color:hsl(20,80%,58%)">Quartz heartbeat job</span>
-
-- ***Purpose:*** give the SBA Quartz view something to show.
-- [QuartzConfig.java](src/main/java/com/learning/discovery/user/job/QuartzConfig.java) defines a durable `JobDetail` ***
-  `demo.heartbeatJob`*** ("Logs a heartbeat line every minute") and a `SimpleTrigger` ***`demo.heartbeatTrigger`*** with
-  `repeatMinutelyForever(1)`.
-- [HeartbeatJob.java](src/main/java/com/learning/discovery/user/job/HeartbeatJob.java) extends `QuartzJobBean` and logs
-  `Heartbeat from user-service, next fire at <time>`.
-- ***`spring.quartz.job-store-type: memory`*** — RAMJobStore, no DB tables; schedule is lost on restart.
-
-### <span style="color:hsl(80,80%,50%)">File logging</span>
-
-- `logging.file.name: logs/${spring.application.name}.log` → `logs/user-service.log`, ***relative to the working
-  directory*** (the repo root, also under `spring-boot:run`: `<workingDirectory>` in [pom.xml](pom.xml)).
-- Setting it is what makes `/actuator/logfile` (SBA Logfile view) appear.
-
-### <span style="color:hsl(300,70%,60%)">Annotated application.yml (excerpt)</span>
-
-```yaml
-spring:
-  application:
-    name: user-service                  # Eureka service id USER-SERVICE
-  security:
-    user:
-      name: ${ACTUATOR_USER:admin}      # shared Basic user for API + actuator
-      password: ${ACTUATOR_PASSWORD:admin}
-      roles: ACTUATOR
-  quartz:
-    job-store-type: memory              # in-memory Quartz store
-
-server:
-  port: 8081
-
-eureka:
-  server:
-    instances: [ localhost:8761, 127.0.0.1:8762, 127.0.0.2:8763 ]   # registry nodes, same list in every module
-  client:
-    service-url:
-      defaultZone: http://${…}@${eureka.server.instances[0]}/eureka/,http://${…}@${eureka.server.instances[1]}/eureka/,http://${…}@${eureka.server.instances[2]}/eureka/
-  instance:
-    prefer-ip-address: true             # register IP, not hostname
-    metadata-map:                       # SBA reads these to call /actuator
-      "[user.name]": ${spring.security.user.name}
-      "[user.password]": ${spring.security.user.password}
-
-logging:
-  file:
-    name: logs/${spring.application.name}.log   # enables /actuator/logfile
-
-management:
-  endpoints.web.exposure.include: [health, info, env, metrics, loggers, threaddump,
-    heapdump, mappings, beans, configprops, logfile, shutdown, restart, refresh,
-    httpexchanges, startup, auditevents, sbom, quartz, jolokia]
-  endpoint:
-    shutdown.access: unrestricted
-    restart.access: unrestricted
-    refresh.access: unrestricted
-    env.post.enabled: true
-    health.show-details: always
-    heapdump.access: unrestricted
-```
-
-- The real file lists the exposure entries as a YAML block list; the flow form above is condensed for reading.
+[`HeartbeatJob`](src/main/java/com/learning/discovery/user/job/HeartbeatJob.java) logs a line every minute, so that the
+Quartz page in Spring Boot Admin has something to show. The log goes to `logs/user-service.log` in the repo root.
 
 <a id="tests"></a>
 
-<a id="7--tests"></a>
-## <span style="color:hsl(31,80%,58%)">7. 🧪 <a name="h-07-tests"><img src="images/icons/heading/README/07-tests.svg" height="36" align="middle" alt="Tests"></a></span>
-
-- Both test classes run with profile `test` → [application-test.yml](src/test/resources/application-test.yml) sets ***
-  `eureka.client.enabled: false`***, so no Eureka server is needed.
+## <span style="color:hsl(31,80%,58%)">6. 🧪 <a name="h-06-tests"><img src="images/icons/heading/README/06-tests.svg" height="36" align="middle" alt="Tests"></a></span>
 
 ```bash
-mvn -pl user-service verify   # UserControllerTest + UserServiceApplicationIT (*IT naming, failsafe-style)
+mvn -pl user-service verify      # needs Docker for the integration test, but no registry
 ```
 
-### <span style="color:hsl(20,80%,58%)">[UserControllerTest.java](src/test/java/com/learning/discovery/user/controller/UserControllerTest.java) —</span>
-`@WebMvcTest` slice
-
-- `@WebMvcTest(UserController.class)` + `@Import(SecurityConfig.class)` so the real filter chain applies; class-level
-  `@WithMockUser`; `UserService` is a `@MockitoBean` stubbed with 3 users (no database).
+**[`UserControllerTest`](src/test/java/com/learning/discovery/user/controller/UserControllerTest.java)** starts only
+the web layer, with the real security rules and a mocked `UserService`:
 
 | Test                                   | Checks                                            |
 |----------------------------------------|---------------------------------------------------|
@@ -371,10 +210,11 @@ mvn -pl user-service verify   # UserControllerTest + UserServiceApplicationIT (*
 | `nonNumericIdReturns400ProblemDetail`  | `GET /api/users/abc` → 400 `application/problem+json` |
 | `getUsersWithoutCredentialsReturns401` | `@WithAnonymousUser` → 401                        |
 
-### <span style="color:hsl(80,80%,50%)">[UserServiceApplicationIT.java](src/test/java/com/learning/discovery/user/UserServiceApplicationIT.java) — full stack, random port</span>
+**[`ClientCertificateSubjectFilterTests`](src/test/java/com/learning/discovery/user/config/ClientCertificateSubjectFilterTests.java)**
+check who may call: an allowed certificate, a wrong one, and none.
 
-- `@SpringBootTest(RANDOM_PORT)` + Testcontainers `postgres:18` (`@ServiceConnection`, Docker required) with two
-  `RestTestClient`s: anonymous and one with `setBasicAuth("admin","admin")`.
+**[`UserServiceApplicationIT`](src/test/java/com/learning/discovery/user/UserServiceApplicationIT.java)** starts the
+whole service with a throwaway Postgres from Testcontainers:
 
 | Test                                           | Checks                                                                                                      |
 |------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
@@ -390,161 +230,45 @@ mvn -pl user-service verify   # UserControllerTest + UserServiceApplicationIT (*
 
 <a id="gotchas"></a>
 
-<a id="8--gotchas"></a>
-## <span style="color:hsl(169,80%,58%)">8. ⚠️ <a name="h-08-gotchas"><img src="images/icons/heading/README/08-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
+## <span style="color:hsl(169,80%,58%)">7. ⚠️ <a name="h-07-gotchas"><img src="images/icons/heading/README/07-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
 
-- ***Credentials must match across modules*** — they are used for the API, the Eureka `defaultZone` and the SBA
-  metadata; change `ACTUATOR_USER`/`ACTUATOR_PASSWORD` everywhere or registration fails with 401.
-- ***`/actuator/startup` is empty/absent in tests*** — `BufferingApplicationStartup` is installed only in `main()`;
-  `@SpringBootTest` doesn't go through it.
-- ***`/actuator/sbom` needs a Maven build*** — the SBOM file comes from the root CycloneDX plugin; running from an IDE
-  without `mvn package`/`process-classes` leaves it missing.
-- ***`shutdown` / `restart` / `heapdump` / `env` POST are dangerous*** — fine for a local demo, but anyone with the
-  shared password can kill the JVM, dump memory (secrets included) or rewrite properties.
-- ***`show-details: always` leaks health internals*** to anonymous callers, since `/actuator/health/**` is public.
-- ***Audit and HTTP exchanges are in-memory*** — bounded buffers, lost on restart; not an audit trail.
-- ***Log file path is relative*** — starting from a different working directory writes `logs/` somewhere else.
-- ***No CSRF on `/api/**`*** is safe here only because the API is read-only and Basic-authenticated, with no session
-  cookies.
-- ***Second instance needs a different port*** — two instances on 8081 fail with "port already in use";
-  `prefer-ip-address` means both show up with the same IP and different ports.
+- **The login must be the same in every module.** It also logs this service in to the registry, so with a different
+  `ACTUATOR_USER` or `ACTUATOR_PASSWORD` the service never appears there. The log says `401`.
+- **`/actuator/startup` is missing in tests.** `main()` installs what it needs, and `@SpringBootTest` doesn't call
+  `main()`.
+- **`/actuator/sbom` needs a Maven build.** The file comes from a plugin in the root `pom.xml`, so a build by the IDE
+  alone doesn't have it.
+- **Some endpoints are dangerous.** Whoever knows the shared password can stop the service, change its configuration or
+  download its memory with all secrets. And the health details are visible without any password. Fine for a demo on
+  your machine only.
+- **Logins and HTTP exchanges are remembered in memory only,** in a small buffer. That isn't an audit trail.
 
 <a id="qa"></a>
 
-<a id="9--qa"></a>
-## <span style="color:hsl(306,80%,58%)">9. ❓ <a name="h-09-q-a"><img src="images/icons/heading/README/09-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
+## <span style="color:hsl(306,80%,58%)">8. ❓ <a name="h-08-q-a"><img src="images/icons/heading/README/08-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
 
 <a id="qa-sba-call-options"></a>
 
 **Q1. What are the different ways Spring Boot Admin can call `user-service`, and what does `user-service` need for each?**
 
-- ***SBA always pulls.*** admin-server polls `/actuator/health` (every 10 s), reads `/actuator/info`, and proxies every
-  UI view through itself (`/instances/{id}/actuator/**`), so the browser never calls `user-service` directly.
-- ***Two choices vary:*** how SBA *learns* the actuator URL (A) and how it *authenticates* the call (B).
+The same as for every service here. Spring Boot Admin finds the address in Eureka, logs in with the credentials that
+`user-service` puts in its Eureka metadata, and shows its own certificate. So `user-service` needs `user.name` and `user.password`
+in `eureka.instance.metadata-map`, the endpoints listed in `management.endpoints.web.exposure.include`, and
+`CN=admin-server,OU=learning-spring-cloud` among its allowed subjects.
 
-***A. How SBA finds `user-service`***
-
-| # | Way                                       | Who knows the URL                     | Used here |
-|---|-------------------------------------------|---------------------------------------|-----------|
-| 1 | Eureka discovery                          | Eureka registry, read by admin-server | **yes**   |
-| 2 | SBA client (push)                         | `user-service` registers itself with SBA   | no        |
-| 3 | Static list (`SimpleDiscoveryClient`)     | admin-server's `application.yml`      | no        |
-| 4 | Kubernetes discovery                      | Kubernetes API (Services/Endpoints)   | no        |
-
-**A1. Eureka discovery (current setup).** No SBA dependency in `user-service`; SBA turns each Eureka instance into an SBA
-instance.
-
-```yaml
-# user-service/src/main/resources/application.yml
-eureka:
-  client:
-    service-url:
-      defaultZone: http://admin:admin@localhost:8761/eureka/,http://admin:admin@127.0.0.1:8762/eureka/,http://admin:admin@127.0.0.2:8763/eureka/
-  instance:
-    prefer-ip-address: true            # SBA calls the address registered here, it must be reachable
-    metadata-map:
-      user.name: ${spring.security.user.name}         # Basic credentials SBA sends (see B1)
-      user.password: ${spring.security.user.password}
-      tags.tier: backend                              # badge in SBA
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info, env, metrics, loggers  # ... whatever SBA views you want
-```
-
-Extra metadata SBA reads when actuator isn't on the defaults:
-
-| Metadata key              | Set it when                                                                                           |
-|---------------------------|-------------------------------------------------------------------------------------------------------|
-| `management.port`         | actuator runs on its own `management.server.port` (Spring Cloud Netflix adds this one automatically)  |
-| `management.context-path` | actuator isn't under `/actuator` (`management.endpoints.web.base-path`)                               |
-| `management.address`      | actuator listens on a different host/IP than the app                                                  |
-| `management.scheme`       | actuator uses another scheme than the app (e.g. `https`)                                              |
-| `health.path`             | health isn't at `<context-path>/health`                                                               |
-
-**A2. SBA client (push).** `user-service` POSTs its own URLs to admin-server at startup and DELETEs on shutdown. Useful
-without a registry.
-
-```xml
-<dependency>
-    <groupId>de.codecentric</groupId>
-    <artifactId>spring-boot-admin-starter-client</artifactId>
-</dependency>
-```
-
-```yaml
-spring:
-  boot:
-    admin:
-      client:
-        url: https://localhost:8084               # where admin-server is (HTTPS)
-        username: ${ACTUATOR_USER:admin}          # credentials FOR admin-server (POST /instances)
-        password: ${ACTUATOR_PASSWORD:admin}
-        instance:
-          prefer-ip: true                         # register the IP instead of the hostname
-          # service-base-url: http://user-service.example:8081   # override when the auto-detected URL is unreachable (NAT, containers)
-          metadata:
-            user.name: ${spring.security.user.name}       # credentials SBA sends BACK to user-service's actuator
-            user.password: ${spring.security.user.password}
-```
-
-- admin-server must permit `POST /instances` with Basic and exclude it from CSRF.
-- Don't combine with A1: the same app shows up twice (one entry per source).
-
-**A3. Static list on admin-server.** `user-service` needs nothing SBA-specific, only exposed and secured actuator; its URL
-and credentials live in admin-server's config:
-
-```yaml
-# admin-server/src/main/resources/application.yml
-spring:
-  cloud:
-    discovery:
-      client:
-        simple:
-          instances:
-            user-service:
-              - uri: https://localhost:8081
-                metadata:
-                  user.name: admin
-                  user.password: admin
-```
-
-- No health-based registration: a stopped instance stays listed as `OFFLINE` until you edit the list.
-
-**A4. Kubernetes.** admin-server uses `spring-cloud-starter-kubernetes-client` instead of Eureka. `user-service` needs a
-Kubernetes `Service`; name a separate actuator port `management` in the Service's ports, and put `user.name` /
-`tags.*` style keys in the Service's labels/annotations (Spring Cloud Kubernetes copies them into the instance metadata).
-
-***B. How SBA authenticates to `user-service`'s actuator***
-
-| #  | Method                     | `user-service` side                                                                      | admin-server side                                                                                                                                   |
-|----|----------------------------|-------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| B1 | Basic, per-instance        | `httpBasic()` on actuator + metadata `user.name` / `user.password` (**used here**)  | `spring.boot.admin.instance-auth.enabled: true` (default)                                                                                           |
-| B2 | Basic, per-service         | `httpBasic()` only, no credentials in metadata                                      | `spring.boot.admin.instance-auth.service-map.<registered-name>.user-name` / `.user-password`                                                        |
-| B3 | Basic, one shared login    | `httpBasic()` only                                                                  | `spring.boot.admin.instance-auth.default-user-name` / `.default-password`                                                                           |
-| B4 | OAuth2 bearer token        | `spring-boot-starter-oauth2-resource-server`, actuator requires e.g. `SCOPE_actuator` | `client_credentials` client + `InstanceExchangeFilterFunction`, see [admin-server Q7](../admin-server/README.md#qa-basic-ui-oauth-backend)           |
-| B5 | Custom header / API key    | a filter that checks e.g. `X-Api-Key` on `/actuator/**`                             | a `ReactiveHttpHeadersProvider` (or `HttpHeadersProvider`) bean returning that header                                                               |
-| B6 | mutual TLS (**used here too**, on top of B1) | `server.ssl.client-auth: want` + `ClientCertificateSubjectFilter` allow-listing `CN=admin-server`; registered https | `spring.http.clients.ssl.bundle` with a key store (admin-server's `service-identity` bundle) |
-| B7 | network only (no auth)     | `permitAll()` on `/actuator/**`, ideally on an internal-only `management.server.port` | nothing                                                                                                                                      |
-
-- ***B1–B3 are tried in that order*** — SBA's `BasicAuthHttpHeaderProvider` uses metadata first, then `service-map`,
-  then the default credentials. Metadata also accepts `user-name` / `user-password` or `username` / `userpassword`.
-- ***Credentials in metadata are visible*** to anyone who can read the Eureka registry (`/eureka/apps`); B2/B3 keep
-  them only on admin-server, B4 removes shared passwords entirely.
-- ***POSTs need CSRF off for actuator*** — SBA's Environment update, Refresh, Restart and Shutdown send no CSRF token,
-  hence `csrf.ignoringRequestMatchers("/actuator/**")` in this module's `SecurityConfig`.
-- ***Public paths*** — `/actuator/health/**` and `/actuator/info` are `permitAll()` here, so status still shows even
-  with wrong credentials; the other views then fail with `401`.
+The alternatives are an SBA client inside the service, a fixed list, or Kubernetes for the address, and OAuth2, an API
+key or credentials kept in `admin-server` for the login.
+[Ways for Spring Boot Admin to call a service](../docs/spring-boot-admin-connection.md) compares them, with the
+configuration for each side.
 
 <a id="qa-contract-drift-usersummary"></a>
 
 **Q2. 🔥 `order-service` maps this API onto its own `UserSummary(id, name, email)` record. What happens when
 `user-service` adds, renames or retypes a field, and how do you catch it before production?**
 
-- ***Every kind of break looks the same from outside: `"user": null`, or a null field, and no error anywhere.***
-  `UserClient.fetchUser` catches `RestClientException` and returns `Optional.empty()`, and Jackson fills missing
-  properties with `null`.
+- ***Every kind of break looks the same from outside: `"user": null`, or a null field, with status 200.***
+  `UserClient.fetchUser` turns every failed call into "no user" and leaves only a warning in its log. Jackson fills
+  missing properties with `null`, and that doesn't even log anything.
 
 | Change in `User` (this service)        | Effect in `order-service`                                                                                         |
 |----------------------------------------|-------------------------------------------------------------------------------------------------------------------|

@@ -15,6 +15,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @Testcontainers
 @ActiveProfiles("test")
@@ -53,7 +54,12 @@ class OrderServiceApplicationIT {
 
     @Test
     void schedulerWarmsOrdersCacheOnStartup() {
-        assertThat(cacheManager.getCache("orders").get(104L)).isNotNull();
+        waitUntilCacheIsWarm();
+    }
+
+    /** The first refresh runs on the scheduler thread, so it may still be going when a test starts. */
+    private void waitUntilCacheIsWarm() {
+        await().untilAsserted(() -> assertThat(cacheManager.getCache("orders").get(104L)).isNotNull());
     }
 
     @Test
@@ -101,6 +107,7 @@ class OrderServiceApplicationIT {
 
     @Test
     void healthShowsCustomIndicatorsAndProbes() {
+        waitUntilCacheIsWarm();
         restTestClient.get().uri("/actuator/health").accept(MediaType.APPLICATION_JSON).exchange()
                 .expectStatus().is2xxSuccessful()
                 .expectBody()
