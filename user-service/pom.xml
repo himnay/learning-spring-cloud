@@ -115,6 +115,10 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
+                    <!-- mvn spring-boot:run starts in the folder of the module; the logs belong in the common folder -->
+                    <environmentVariables>
+                        <LOG_DIR>${project.basedir}/../logs</LOG_DIR>
+                    </environmentVariables>
                     <!-- Same working directory as IDE run configs (repo root), so spring.docker.compose.file resolves -->
                     <workingDirectory>${maven.multiModuleProjectDirectory}</workingDirectory>
                 </configuration>

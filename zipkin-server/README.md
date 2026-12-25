@@ -53,8 +53,9 @@ UI. The services don't know that Zipkin is at the other end, so another tool cou
 in ten. Each service's `TracingConfig` leaves out the noise: actuator calls, heartbeats to the registry, and the
 individual filters of Spring Security.
 
-**From a trace to the logs.** Boot writes `[traceId-spanId]` into each log line. Copy a trace ID from Zipkin and search
-for it in `logs/*.log`.
+**From a trace to the logs.** Boot writes `[traceId-spanId]` into each line on the console, and `traceId` as a
+field into the JSON files. Copy a trace ID from Zipkin and search for it in `logs/*.log`, or in Splunk with
+`index=services traceId=<id>` ([Logs in Splunk](../README.md#logs-in-splunk)).
 
 <a id="run"></a>
 

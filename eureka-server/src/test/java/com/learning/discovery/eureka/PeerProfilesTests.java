@@ -28,6 +28,6 @@ class PeerProfilesTests {
 
         assertThat(environment.getProperty("server.port", Integer.class)).isEqualTo(port);
         assertThat(environment.getProperty("eureka.instance.hostname")).isEqualTo(hostname);
-        assertThat(environment.getProperty("logging.file.name")).isEqualTo("logs/eureka-server-" + port + ".log");
+        assertThat(environment.getProperty("logging.file.name")).isEqualTo("target/logs/eureka-server-" + port + ".log");
     }
 }

@@ -289,7 +289,7 @@ for *HTTP Exchanges* ([Q6](#qa-actuator-repositories)).
 <a id="logging"></a>
 
 [`HeartbeatJob`](src/main/java/com/learning/discovery/admin/job/HeartbeatJob.java) logs a line every minute, to give the
-*Quartz* page something to show. The log goes to `logs/admin-server.log`, relative to the folder you started from. Setting
+*Quartz* page something to show. The log goes to `logs/admin-server.log` in the repo root. Setting
 a log file is also what makes the *Logfile* page appear.
 
 <a id="ui-customization"></a>

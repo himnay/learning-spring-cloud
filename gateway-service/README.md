@@ -260,7 +260,7 @@ curl -u admin:admin "http://localhost:8080/actuator/auditevents?type=AUTHENTICAT
 ```
 
 A Quartz job logs a heartbeat every minute, so that the *Quartz* page has something to show. The log goes to
-`logs/gateway-service.log`, relative to the directory you start from.
+`logs/gateway-service.log` in the repo root.
 
 <a id="gateway-internals"></a>
 
