@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant A as Spring application
+    participant C as Eureka client
+    participant E as registry node
+    A->>C: create
+    C->>E: GET /eureka/apps/
+    E-->>C: the whole list
+    C->>C: keep the instances that are UP, start the timers
+    A->>C: the web server is ready: STARTING becomes UP
+    C->>E: POST /eureka/apps/ORDER-SERVICE
+    E-->>C: 204

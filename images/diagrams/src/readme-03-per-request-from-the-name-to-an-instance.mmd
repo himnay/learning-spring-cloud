@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant C as Client
+    participant G as gateway-service
+    participant U as user-service
+    C->>G: GET http://localhost:8080/api/users/1
+    G->>G: path /api/users/** means lb://USER-SERVICE
+    G->>G: look up the name in the local copy, pick an instance
+    G->>U: GET https://127.0.0.1:8081/api/users/1
+    U-->>G: 200 {id, name, email}
+    G-->>C: 200 {id, name, email}

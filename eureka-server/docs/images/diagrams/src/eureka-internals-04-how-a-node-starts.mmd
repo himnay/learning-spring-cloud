@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant B as EurekaServerBootstrap
+    participant M as the map
+    participant C as the node's own Eureka client
+    loop until there is something, at most 5 tries, 30 s apart
+        B->>C: which instances do the others know?
+        C-->>B: their list
+        B->>M: register each one
+    end
+    B->>M: open for traffic
+    M->>M: set the heartbeat threshold, start the timer

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant U as user-service
+    participant E as eureka-server
+    participant G as gateway-service
+    U->>E: register USER-SERVICE at https://127.0.0.1:8081
+    G->>E: fetch the whole registry
+    E-->>G: USER-SERVICE, ORDER-SERVICE, …
+    loop every 10 s
+        U->>E: heartbeat
+    end
+    loop every 30 s
+        G->>E: what has changed?
+        E-->>G: added and removed instances
+    end

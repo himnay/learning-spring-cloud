@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant C as Client
+    participant O as order-service
+    participant U as user-service
+    C->>O: GET /api/orders/101/with-user
+    O->>O: order 101 from the cache: userId 1
+    O->>O: find USER-SERVICE in the local copy of the registry
+    O->>U: GET /api/users/1
+    alt it answers
+        U-->>O: {id: 1, name: Alice, …}
+        O-->>C: 200 {order, user}
+    else no instance, refused, too slow, or an error
+        O->>O: log a warning
+        O-->>C: 200 {order, user: null}
+    end

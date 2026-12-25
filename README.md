@@ -43,19 +43,7 @@ This page tells the story of how the services work together. Each module has its
 The solid arrows are the requests a user causes. The dotted ones run in the background all the time: every service
 tells the registry it is alive, and the admin dashboard asks every service how it is doing.
 
-```mermaid
-flowchart TB
-    Client["curl / browser"] -->|"http"| GW
-    subgraph APP["the application"]
-        GW["gateway-service<br/>:8080"] --> OS["order-service<br/>:8082"]
-        GW --> PS["product-service<br/>:8083"]
-        GW --> US["user-service<br/>:8081"]
-        OS -->|"who ordered this?"| US
-    end
-    APP -. "I am alive, and<br/>where are the others?" .-> EU["eureka-server<br/>:8761 – :8763<br/>the registry"]
-    AD["admin-server :8084<br/>the dashboard"] -. "how are you?" .-> APP
-    AD -. "who is there?" .-> EU
-```
+<img src="images/diagrams/readme-01-modules.jpg" width="595" alt="Modules">
 
 | Module (README)                                | Port               | What it does                                                                                         | API and UI                                                                                                                    |
 |------------------------------------------------|--------------------|------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------|
@@ -165,22 +153,7 @@ after 60 to 90 seconds.
 The gateway is a client of the registry like any other. It downloads the whole list at startup, asks for the changes
 every 30 seconds, and keeps the result in memory.
 
-```mermaid
-sequenceDiagram
-    participant U as user-service
-    participant E as eureka-server
-    participant G as gateway-service
-    U->>E: register USER-SERVICE at https://127.0.0.1:8081
-    G->>E: fetch the whole registry
-    E-->>G: USER-SERVICE, ORDER-SERVICE, …
-    loop every 10 s
-        U->>E: heartbeat
-    end
-    loop every 30 s
-        G->>E: what has changed?
-        E-->>G: added and removed instances
-    end
-```
+<img src="images/diagrams/readme-02-in-the-background-register-renew-fetch.jpg" width="1000" alt="In the background: register, renew, fetch">
 
 ### Per request: from the name to an instance
 
@@ -199,18 +172,7 @@ routes:
 instance and puts that instance's address into the URL. The registry isn't asked, so a request costs no extra network
 call.
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant G as gateway-service
-    participant U as user-service
-    C->>G: GET http://localhost:8080/api/users/1
-    G->>G: path /api/users/** means lb://USER-SERVICE
-    G->>G: look up the name in the local copy, pick an instance
-    G->>U: GET https://127.0.0.1:8081/api/users/1
-    U-->>G: 200 {id, name, email}
-    G-->>C: 200 {id, name, email}
-```
+<img src="images/diagrams/readme-03-per-request-from-the-name-to-an-instance.jpg" width="1000" alt="Per request: from the name to an instance">
 
 `order-service` does the same thing without the gateway. For `/api/orders/{id}/with-user` it calls
 `https://USER-SERVICE/api/users/{id}` with a `RestClient` whose builder is marked [`@LoadBalanced`][LoadBalanced]. The
@@ -251,22 +213,7 @@ Both copies register under the same name, `USER-SERVICE`, each with its own **in
 now returns two instances, and something has to choose. For `USER-SERVICE` that is
 [`RoundRobinLoadBalancer`][RoundRobinLoadBalancer]: it takes them in turn, with no memory of who called before.
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant G as gateway-service
-    participant U1 as user-service :8081
-    participant U2 as user-service :8091
-    C->>G: GET /api/users (first call)
-    G->>U1: GET /api/users
-    U1-->>G: 200
-    G-->>C: 200
-    C->>G: GET /api/users (second call)
-    G->>U2: GET /api/users
-    U2-->>G: 200
-    G-->>C: 200
-    Note over G: the third call goes to :8081 again
-```
+<img src="images/diagrams/readme-04-several-instances-of-one-service.jpg" width="1000" alt="Several instances of one service">
 
 The gateway sets the strategy per service, to show more than one: round robin for `USER-SERVICE`, random for
 `ORDER-SERVICE` and a custom "fewest requests in flight" for `PRODUCT-SERVICE`. The
@@ -323,20 +270,7 @@ Each side of a call shows its certificate to the other. That is **mutual TLS** (
 3. A filter in the called service, `ClientCertificateSubjectFilter`, compares the caller's subject with a list of
    allowed ones. Anyone else gets `403`, even with the right password.
 
-```mermaid
-sequenceDiagram
-    participant O as order-service
-    participant U as user-service
-    O->>U: connect to https://127.0.0.1:8081
-    U-->>O: my certificate: CN=user-service. Yours?
-    O->>O: from our CA, and valid for 127.0.0.1
-    O->>U: CN=order-service
-    U->>U: from our CA
-    Note over O,U: the connection is encrypted, both sides are known
-    O->>U: GET /api/users/1, Authorization: Basic …
-    U->>U: is CN=order-service on my list? then check the password
-    U-->>O: 200
-```
+<img src="images/diagrams/readme-05-certificates-which-service-is-calling.jpg" width="875" alt="Certificates: which service is calling">
 
 Who may call whom follows from the arrows in [section 1](#modules):
 
@@ -764,22 +698,7 @@ response looks fine and the data is wrong.
 **The sequence that works**, one instance at a time. The new instance starts before the old one stops, so there are
 never fewer than three:
 
-```mermaid
-sequenceDiagram
-    participant D as Deployment script
-    participant U as user-service (old)
-    participant E as eureka-server
-    participant C as gateway, order-service
-    D->>D: start a new instance, wait until it is UP in the registry
-    D->>U: POST /actuator/serviceregistry OUT_OF_SERVICE
-    U->>E: new status
-    Note over E,C: wait about 100 s for the three caches
-    C->>E: fetch
-    E-->>C: the old instance is OUT_OF_SERVICE
-    Note over C: it is no longer picked
-    D->>U: SIGTERM
-    U->>U: finish the last requests, deregister, stop
-```
+<img src="images/diagrams/readme-06-faq.jpg" width="1000" alt="FAQ">
 
 **What has to change for that:**
 

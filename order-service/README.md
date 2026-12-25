@@ -138,14 +138,7 @@ Reading one order by its id is the most common request, and orders rarely change
 memory, in a Caffeine cache. There are two ways into it: a request that didn't find its order, and a job that loads all
 orders in advance.
 
-```mermaid
-flowchart LR
-    G["GET /api/orders/{id}"] --> S["OrderService.findById"]
-    S -->|"1. look here first"| CA[("Caffeine cache")]
-    S -->|"2. only if not found"| DB[("Postgres")]
-    R["OrderCacheRefresher<br/>at startup, then every 5 min"] -->|"read all orders"| DB
-    R -->|"write each one, restart its 10 min"| CA
-```
+<img src="images/diagrams/readme-01-the-cache-and-the-job-that-keeps-it-warm.jpg" width="974" alt="The cache, and the job that keeps it warm">
 
 **The request.** [`OrderService.findById`](src/main/java/com/learning/discovery/order/service/OrderService.java) is
 marked `@Cacheable`. Spring looks for the id in the cache first and calls the method only if it isn't there. An unknown
@@ -185,23 +178,7 @@ application class. A `@WebMvcTest` reads the application class but creates no ca
 
 An order only knows a user **id**. For `/with-user`, `order-service` asks `user-service` for the name:
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant O as order-service
-    participant U as user-service
-    C->>O: GET /api/orders/101/with-user
-    O->>O: order 101 from the cache: userId 1
-    O->>O: find USER-SERVICE in the local copy of the registry
-    O->>U: GET /api/users/1
-    alt it answers
-        U-->>O: {id: 1, name: Alice, …}
-        O-->>C: 200 {order, user}
-    else no instance, refused, too slow, or an error
-        O->>O: log a warning
-        O-->>C: 200 {order, user: null}
-    end
-```
+<img src="images/diagrams/readme-02-calling-user-service.jpg" width="868" alt="Calling user-service">
 
 [`UserClient`](src/main/java/com/learning/discovery/order/client/UserClient.java) calls
 `https://USER-SERVICE/api/users/{id}`. `USER-SERVICE` isn't a host but a name in the registry: the `@LoadBalanced`
@@ -533,24 +510,7 @@ and each instance has its own Caffeine cache.
 - ***Telling other services*** — write an `OrderPlaced` row to an ***outbox table in the same transaction***, and
   relay it with a poller or CDC. Delivery is at least once, so consumers de-duplicate on the order id.
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant O as order-service
-    participant U as user-service
-    participant DB as Postgres (orders)
-    C->>O: POST /api/orders (Idempotency-Key: k1)
-    O->>DB: key k1 seen?
-    DB-->>O: no
-    O->>U: GET /api/users/{id} (timeout, breaker)
-    U-->>O: 200
-    O->>DB: one transaction: insert order + idempotency k1 + outbox
-    O-->>C: 201 Location /api/orders/107
-    Note over C,O: response lost → client retries with k1
-    C->>O: POST /api/orders (k1)
-    O->>DB: key k1 seen? → stored 201
-    O-->>C: same 201, no second order
-```
+<img src="images/diagrams/readme-03-q-a.jpg" width="1000" alt="Q&amp;A">
 
 - ***Security*** — this is the first unsafe `/api/**` method, so the CSRF and session issue in
   [Q4](#qa-jdbc-session-cost) becomes real. Use stateless auth for this API.

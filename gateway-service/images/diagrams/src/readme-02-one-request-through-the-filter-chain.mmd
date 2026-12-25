@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant C as Client
+    participant HM as RoutePredicateHandlerMapping
+    participant F as FilteringWebHandler (filter chain)
+    participant LB as Spring Cloud LoadBalancer
+    participant O as order-service
+    C->>HM: GET /api/orders/101 (login already checked)
+    HM->>HM: first route whose predicate matches: order-service
+    HM->>F: global filters + route filters, sorted by order
+    F->>F: 10000: target is lb://ORDER-SERVICE/api/orders/101
+    F->>LB: 10150: choose an instance of ORDER-SERVICE
+    LB-->>F: 127.0.0.1:8082, secure
+    F->>F: target is https://127.0.0.1:8082/api/orders/101
+    F->>O: last: NettyRoutingFilter sends the request
+    O-->>F: 200, headers and body
+    F-->>C: -1: NettyWriteResponseFilter streams it back

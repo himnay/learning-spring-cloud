@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant C as Eureka client
+    participant E as registry node
+    C->>E: PUT /eureka/apps/ORDER-SERVICE/{id}
+    alt known
+        E-->>C: 200
+    else unknown, or the client has newer data
+        E-->>C: 404
+        C->>E: POST /eureka/apps/ORDER-SERVICE
+        E-->>C: 204
+    end

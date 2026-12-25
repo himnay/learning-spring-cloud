@@ -35,20 +35,7 @@ module itself. This page was checked against the sources of SBA 4.1.5 (as of 202
 The dashboard is a finished JavaScript application inside a jar. Follow the browser while it loads, and you see where
 each level comes in:
 
-```mermaid
-sequenceDiagram
-    participant B as Browser
-    participant A as admin-server
-    B->>A: GET /
-    A-->>B: index.html
-    B->>A: GET sba-settings.js, variables.css
-    A-->>B: level 1: your properties and colours
-    B->>A: GET assets/sba-….js
-    A-->>B: the application itself
-    B->>A: GET extensions/custom/custom.css, index.js
-    A-->>B: levels 2 and 3: your styles and your script
-    B->>B: your script adds its pages to the menu
-```
+<img src="images/diagrams/sba-ui-customization-01-how-the-page-is-put-together.jpg" width="781" alt="How the page is put together">
 
 Your files come last. So your styles win over those of SBA, and your script finds the application ready.
 

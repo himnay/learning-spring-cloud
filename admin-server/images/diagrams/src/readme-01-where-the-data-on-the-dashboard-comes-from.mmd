@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant B as Browser
+    participant A as admin-server
+    participant E as eureka-server
+    participant S as user-service
+    loop every 30 s
+        A->>E: which instances are there?
+    end
+    loop every 20 s, for each instance
+        A->>S: GET /actuator/health
+    end
+    A-->>B: status changed (pushed)
+    B->>A: open the metrics page of an instance
+    A->>S: GET /actuator/metrics (with login and certificate)
+    S-->>A: JSON
+    A-->>B: JSON

@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant S as event store
+    participant T as health check
+    participant D as endpoint detection
+    participant I as info check
+    participant O as order-service
+    S-->>T: InstanceRegisteredEvent
+    T->>O: GET /actuator/health
+    T->>S: InstanceStatusChangedEvent (UNKNOWN to UP)
+    S-->>D: InstanceStatusChangedEvent
+    D->>O: GET /actuator (the list of endpoints)
+    D->>S: InstanceEndpointsDetectedEvent
+    S-->>I: InstanceEndpointsDetectedEvent
+    I->>O: GET /actuator/info
+    I->>S: InstanceInfoChangedEvent

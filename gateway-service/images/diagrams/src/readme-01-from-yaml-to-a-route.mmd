@@ -1,0 +1,59 @@
+classDiagram
+    direction TB
+    class RouteDefinitionLocator {
+        <<interface>>
+        getRouteDefinitions() Flux~RouteDefinition~
+    }
+    class PropertiesRouteDefinitionLocator
+    class CompositeRouteDefinitionLocator
+    class RouteLocator {
+        <<interface>>
+        getRoutes() Flux~Route~
+    }
+    class RouteDefinitionRouteLocator {
+        RoutePredicateFactory[] predicates
+        GatewayFilterFactory[] filters
+        convertToRoute(def) Route
+    }
+    class CachingRouteLocator {
+        cache via CacheFlux
+        onApplicationEvent(RefreshRoutesEvent)
+    }
+    class Route {
+        String id
+        URI uri
+        int order
+        AsyncPredicate predicate
+        List~GatewayFilter~ filters
+    }
+    class RoutePredicateHandlerMapping {
+        getHandlerInternal(exchange) → FilteringWebHandler
+    }
+    class FilteringWebHandler {
+        List~GatewayFilter~ globalFilters
+        handle(exchange)
+        getCombinedFilters(route) sorted
+    }
+    class GatewayFilterChain {
+        <<interface>>
+        filter(exchange) Mono~Void~
+    }
+    class GlobalFilter {
+        <<interface>>
+    }
+    class GatewayFilter {
+        <<interface>>
+        filter(exchange, chain) Mono~Void~
+    }
+    RouteDefinitionLocator <|.. PropertiesRouteDefinitionLocator
+    RouteDefinitionLocator <|.. CompositeRouteDefinitionLocator
+    RouteLocator <|.. RouteDefinitionRouteLocator
+    RouteLocator <|.. CachingRouteLocator
+    CachingRouteLocator o-- RouteLocator : delegate
+    RouteDefinitionRouteLocator --> RouteDefinitionLocator
+    RouteDefinitionRouteLocator ..> Route : builds
+    RoutePredicateHandlerMapping --> RouteLocator
+    RoutePredicateHandlerMapping --> FilteringWebHandler
+    FilteringWebHandler --> GlobalFilter : adapts to OrderedGatewayFilter
+    FilteringWebHandler ..> GatewayFilterChain : DefaultGatewayFilterChain
+    Route o-- GatewayFilter

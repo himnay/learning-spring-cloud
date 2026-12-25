@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant O as order-service
+    participant U as user-service
+    O->>U: connect to https://127.0.0.1:8081
+    U-->>O: my certificate: CN=user-service. Yours?
+    O->>O: from our CA, and valid for 127.0.0.1
+    O->>U: CN=order-service
+    U->>U: from our CA
+    Note over O,U: the connection is encrypted, both sides are known
+    O->>U: GET /api/users/1, Authorization: Basic …
+    U->>U: is CN=order-service on my list? then check the password
+    U-->>O: 200

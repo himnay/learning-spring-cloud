@@ -105,18 +105,7 @@ To use another login, set `ACTUATOR_USER` and `ACTUATOR_PASSWORD`, with the same
 
 A client knows all nodes but talks to one at a time. That node answers at once and tells the others afterwards:
 
-```mermaid
-sequenceDiagram
-    participant O as order-service
-    participant P1 as peer1 :8761
-    participant P2 as peer2 :8762
-    participant G as gateway-service
-    O->>P1: register ORDER-SERVICE
-    P1-->>O: 204, done
-    P1->>P2: the same registration, within about half a second
-    G->>P2: what has changed?
-    P2-->>G: ORDER-SERVICE was added
-```
+<img src="images/diagrams/readme-01-how-the-nodes-work-together.jpg" width="1000" alt="How the nodes work together">
 
 It works the same way for heartbeats and for goodbyes. There is no leader and no vote. For a moment the nodes can
 disagree, and the next heartbeat puts that right ([Q4](#qa-lost-replication)).

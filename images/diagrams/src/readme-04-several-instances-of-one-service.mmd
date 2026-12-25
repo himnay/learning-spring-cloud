@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant C as Client
+    participant G as gateway-service
+    participant U1 as user-service :8081
+    participant U2 as user-service :8091
+    C->>G: GET /api/users (first call)
+    G->>U1: GET /api/users
+    U1-->>G: 200
+    G-->>C: 200
+    C->>G: GET /api/users (second call)
+    G->>U2: GET /api/users
+    U2-->>G: 200
+    G-->>C: 200
+    Note over G: the third call goes to :8081 again

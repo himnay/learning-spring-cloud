@@ -81,24 +81,7 @@ user is used for this page, for the registry, and for each service's actuator.
 
 SBA always asks; no service ever reports to it. It asks in three rhythms:
 
-```mermaid
-sequenceDiagram
-    participant B as Browser
-    participant A as admin-server
-    participant E as eureka-server
-    participant S as user-service
-    loop every 30 s
-        A->>E: which instances are there?
-    end
-    loop every 20 s, for each instance
-        A->>S: GET /actuator/health
-    end
-    A-->>B: status changed (pushed)
-    B->>A: open the metrics page of an instance
-    A->>S: GET /actuator/metrics (with login and certificate)
-    S-->>A: JSON
-    A-->>B: JSON
-```
+<img src="images/diagrams/readme-01-where-the-data-on-the-dashboard-comes-from.jpg" width="1000" alt="Where the data on the dashboard comes from">
 
 1. **Which instances exist?** The Eureka client of `admin-server` fetches the registry every 30 seconds
    (`eureka.client.registry-fetch-interval-seconds`). The registry has a cache of its own, so a new instance can take a
@@ -170,18 +153,7 @@ dashboard logs in to each service. The first is in
 
 ### A person logs in
 
-```mermaid
-sequenceDiagram
-    participant B as Browser
-    participant A as admin-server
-    B->>A: GET /
-    A-->>B: 302 to /login
-    B->>A: GET /login
-    A-->>B: login page + XSRF-TOKEN cookie
-    B->>A: POST /login with user, password and token
-    A->>A: write AUTHENTICATION_SUCCESS to the audit log
-    A-->>B: 302 to / + SESSION cookie
-```
+<img src="images/diagrams/readme-02-a-person-logs-in.jpg" width="814" alt="A person logs in">
 
 Programs can use HTTP Basic instead, and get a `401` where a browser is sent to the login page. Public are only the
 login page with its styles (`/login`, `/assets/**`, `/variables.css`), health, info and the error page.

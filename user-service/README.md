@@ -435,16 +435,7 @@ are legally required to keep (e.g. invoices) are an exception.
 
 - ***Flow***:
 
-```mermaid
-flowchart LR
-    R[DELETE /api/users/42] --> T[user-service tx:<br/>anonymise row + outbox UserErased 42]
-    T --> L[(erasure ledger:<br/>42, requested, per-service status)]
-    T --> E[UserErased event]
-    E --> O[order-service:<br/>scrub any snapshot PII,<br/>evict caches, ack]
-    E --> X[other consumers: ack]
-    O --> L
-    X --> L
-```
+<img src="images/diagrams/readme-01-q-a.jpg" width="1000" alt="Q&amp;A">
 
 - ***Outbox + at-least-once*** — the erase and the event commit together. Consumers are idempotent (erasing twice is
   fine) and acknowledge into the ledger, so you can show the regulator when every copy was handled.

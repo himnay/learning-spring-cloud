@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant E as Eureka client
+    participant L as InstanceDiscoveryListener
+    participant R as InstanceRegistry
+    participant S as event store
+    E->>L: HeartbeatEvent, every 30 s
+    L->>E: which instances are there? (read from memory)
+    L->>R: register(order-service)
+    R->>S: InstanceRegisteredEvent
+    L->>R: deregister whatever is gone
+    R->>S: InstanceDeregisteredEvent

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant C as Client
+    participant O as order-service
+    participant U as user-service
+    participant DB as Postgres (orders)
+    C->>O: POST /api/orders (Idempotency-Key: k1)
+    O->>DB: key k1 seen?
+    DB-->>O: no
+    O->>U: GET /api/users/{id} (timeout, breaker)
+    U-->>O: 200
+    O->>DB: one transaction: insert order + idempotency k1 + outbox
+    O-->>C: 201 Location /api/orders/107
+    Note over C,O: response lost → client retries with k1
+    C->>O: POST /api/orders (k1)
+    O->>DB: key k1 seen? → stored 201
+    O-->>C: same 201, no second order

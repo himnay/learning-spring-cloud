@@ -28,14 +28,7 @@ Docker. The [root README](../README.md) shows where it fits.
 
 ## <span style="color:hsl(151,80%,58%)">1. 🔭 <a name="h-01-how-traces-get-here"><img src="images/icons/heading/README/01-how-traces-get-here.svg" height="36" align="middle" alt="How traces get here"></a></span>
 
-```mermaid
-flowchart LR
-    GW["gateway-service"] -- " OTLP/HTTP " --> ZIP
-    ORD["order-service"] -- " OTLP/HTTP " --> ZIP
-    USR["user-service"] -- " OTLP/HTTP " --> ZIP
-    PRD["product-service"] -- " OTLP/HTTP " --> ZIP
-    ZIP["zipkin-server :9411<br/>/v1/traces (OTLP) · /api/v2/** · UI /zipkin<br/>in-memory storage"] -- " register " --> EUR["eureka-server :8761"]
-```
+<img src="images/diagrams/readme-01-how-traces-get-here.jpg" width="1000" alt="How traces get here">
 
 **Every service records its own spans.** The gateway and the three services have `spring-boot-starter-opentelemetry`. It
 measures each incoming and outgoing request and sends the result to `http://localhost:9411/v1/traces`
@@ -235,14 +228,7 @@ pipeline.**
 ***Head sampling can't do it — the decision has to wait until the trace is finished, so put an OpenTelemetry Collector
 tier with tail sampling between the services and the storage, and route all spans of a trace to the same collector.***
 
-```mermaid
-flowchart LR
-    S["50 services<br/>sample 100 % locally"] -- OTLP --> L1["Collector tier 1<br/>load-balancing exporter<br/>(routing key: trace ID)"]
-    L1 -- "all spans of trace X" --> T1["Collector tier 2 #1<br/>tail_sampling"]
-    L1 -- "all spans of trace Y" --> T2["Collector tier 2 #2<br/>tail_sampling"]
-    T1 --> ST["Trace storage<br/>(Zipkin + Elasticsearch/Cassandra, TTL)"]
-    T2 --> ST
-```
+<img src="images/diagrams/readme-02-q-a.jpg" width="1000" alt="Q&amp;A">
 
 - ***Services*** — sample 100 % (parent-based), export OTLP to a local/nearby collector: only
   `OTLP_TRACES_ENDPOINT` changes in this repo. Spans are cheap to ship, expensive to store.

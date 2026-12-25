@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant B as Browser
+    participant A as admin-server
+    B->>A: GET /
+    A-->>B: the page and its scripts
+    B->>A: GET /applications (JSON)
+    A-->>B: all applications
+    B->>A: GET /applications (event stream, stays open)
+    loop whenever there is a new event
+        A-->>B: the application that changed
+    end

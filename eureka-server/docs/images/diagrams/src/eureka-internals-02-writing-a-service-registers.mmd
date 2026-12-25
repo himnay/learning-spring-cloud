@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant C as order-service
+    participant R as peer1: the map
+    participant B as peer1: queue for peer2
+    participant P as peer2
+    C->>R: POST /eureka/apps/ORDER-SERVICE
+    R->>R: store the entry with a new lease
+    R->>R: note the change, clear the prepared answers
+    R->>B: queue "register ORDER-SERVICE"
+    R-->>C: 204
+    B->>P: POST /eureka/peerreplication/batch
+    P->>P: do the same, but don't pass it on
+    P-->>B: 200, one status per item

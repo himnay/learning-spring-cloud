@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant D as Deployment script
+    participant U as user-service (old)
+    participant E as eureka-server
+    participant C as gateway, order-service
+    D->>D: start a new instance, wait until it is UP in the registry
+    D->>U: POST /actuator/serviceregistry OUT_OF_SERVICE
+    U->>E: new status
+    Note over E,C: wait about 100 s for the three caches
+    C->>E: fetch
+    E-->>C: the old instance is OUT_OF_SERVICE
+    Note over C: it is no longer picked
+    D->>U: SIGTERM
+    U->>U: finish the last requests, deregister, stop

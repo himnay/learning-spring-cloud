@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant C as gateway-service
+    participant RO as read-only cache
+    participant RW as read-write cache
+    participant M as the map
+    loop every 30 s
+        RO->>RW: copy the answers that changed
+    end
+    C->>RO: GET /eureka/apps/delta
+    alt the answer is there
+        RO-->>C: 200, up to 30 s old
+    else the first request of this kind
+        RO->>RW: get
+        RW->>M: build the answer, unless it is there
+        M-->>RW: the changes + a hash of the whole list
+        RW-->>RO: the answer, now in both caches
+        RO-->>C: 200
+    end

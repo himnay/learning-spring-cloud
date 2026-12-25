@@ -297,67 +297,7 @@ A route exists in two forms: as data, the way the YAML file describes it (`Route
 match and filter requests (`Route`). A *locator* finds the definitions, a second one builds the routes from them, and a
 cache around it keeps the result:
 
-```mermaid
-classDiagram
-    direction LR
-    class RouteDefinitionLocator {
-        <<interface>>
-        getRouteDefinitions() Flux~RouteDefinition~
-    }
-    class PropertiesRouteDefinitionLocator
-    class CompositeRouteDefinitionLocator
-    class RouteLocator {
-        <<interface>>
-        getRoutes() Flux~Route~
-    }
-    class RouteDefinitionRouteLocator {
-        RoutePredicateFactory[] predicates
-        GatewayFilterFactory[] filters
-        convertToRoute(def) Route
-    }
-    class CachingRouteLocator {
-        cache via CacheFlux
-        onApplicationEvent(RefreshRoutesEvent)
-    }
-    class Route {
-        String id
-        URI uri
-        int order
-        AsyncPredicate predicate
-        List~GatewayFilter~ filters
-    }
-    class RoutePredicateHandlerMapping {
-        getHandlerInternal(exchange) → FilteringWebHandler
-    }
-    class FilteringWebHandler {
-        List~GatewayFilter~ globalFilters
-        handle(exchange)
-        getCombinedFilters(route) sorted
-    }
-    class GatewayFilterChain {
-        <<interface>>
-        filter(exchange) Mono~Void~
-    }
-    class GlobalFilter {
-        <<interface>>
-    }
-    class GatewayFilter {
-        <<interface>>
-        filter(exchange, chain) Mono~Void~
-    }
-    RouteDefinitionLocator <|.. PropertiesRouteDefinitionLocator
-    RouteDefinitionLocator <|.. CompositeRouteDefinitionLocator
-    RouteLocator <|.. RouteDefinitionRouteLocator
-    RouteLocator <|.. CachingRouteLocator
-    CachingRouteLocator o-- RouteLocator : delegate
-    RouteDefinitionRouteLocator --> RouteDefinitionLocator
-    RouteDefinitionRouteLocator ..> Route : builds
-    RoutePredicateHandlerMapping --> RouteLocator
-    RoutePredicateHandlerMapping --> FilteringWebHandler
-    FilteringWebHandler --> GlobalFilter : adapts to OrderedGatewayFilter
-    FilteringWebHandler ..> GatewayFilterChain : DefaultGatewayFilterChain
-    Route o-- GatewayFilter
-```
+<img src="images/diagrams/readme-01-from-yaml-to-a-route.jpg" width="1000" alt="From YAML to a route">
 
 - ***Names become factories*** — `Path=…` in YAML is a call to `PathRoutePredicateFactory`, and `SetPath=…` one to
   `SetPathGatewayFilterFactory`. `RouteDefinitionRouteLocator` finds them by that name prefix and combines all
@@ -370,24 +310,7 @@ classDiagram
 
 ### 7.3 One request through the filter chain
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant HM as RoutePredicateHandlerMapping
-    participant F as FilteringWebHandler (filter chain)
-    participant LB as Spring Cloud LoadBalancer
-    participant O as order-service
-    C->>HM: GET /api/orders/101 (login already checked)
-    HM->>HM: first route whose predicate matches: order-service
-    HM->>F: global filters + route filters, sorted by order
-    F->>F: 10000: target is lb://ORDER-SERVICE/api/orders/101
-    F->>LB: 10150: choose an instance of ORDER-SERVICE
-    LB-->>F: 127.0.0.1:8082, secure
-    F->>F: target is https://127.0.0.1:8082/api/orders/101
-    F->>O: last: NettyRoutingFilter sends the request
-    O-->>F: 200, headers and body
-    F-->>C: -1: NettyWriteResponseFilter streams it back
-```
+<img src="images/diagrams/readme-02-one-request-through-the-filter-chain.jpg" width="1000" alt="One request through the filter chain">
 
 The numbers are the filters' positions in the chain ([7.4](#gateway-internals-4)). `NettyWriteResponseFilter` stands
 near the front and still acts last, because it waits for the rest of the chain:

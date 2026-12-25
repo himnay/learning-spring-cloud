@@ -44,14 +44,7 @@ If nothing has changed, nothing is written. A health check that says `UP` again 
 This has two advantages. The history comes for free: the *Journal* page simply shows the events. And the parts of SBA
 don't need to know each other. Each one subscribes to the events and picks those that concern it:
 
-```mermaid
-flowchart LR
-    D["discovery"] --> S["event store"]
-    S -->|"every new event"| T["checks: health, endpoints, info"]
-    T -->|"what they found"| S
-    S -->|"every new event"| B["browser"]
-    S -->|"every new event"| N["notifications<br/>(not set up here)"]
-```
+<img src="images/diagrams/sba-internals-01-the-diary-state-as-a-list-of-events.jpg" width="906" alt="The diary: state as a list of events">
 
 The store is in memory and keeps the last 100 events of each instance. After a restart of `admin-server` the Journal is
 empty, and all instances are found again.
@@ -71,42 +64,14 @@ the SHA-1 hash. So a service that restarts at the same address continues its dia
 SBA knows an instance from Eureka. Each time the Eureka client has refreshed its list, SBA compares it with the
 instances it already has:
 
-```mermaid
-sequenceDiagram
-    participant E as Eureka client
-    participant L as InstanceDiscoveryListener
-    participant R as InstanceRegistry
-    participant S as event store
-    E->>L: HeartbeatEvent, every 30 s
-    L->>E: which instances are there? (read from memory)
-    L->>R: register(order-service)
-    R->>S: InstanceRegisteredEvent
-    L->>R: deregister whatever is gone
-    R->>S: InstanceDeregisteredEvent
-```
+<img src="images/diagrams/sba-internals-02-from-the-registry-to-the-first-status.jpg" width="1000" alt="From the registry to the first status">
 
 SBA takes the health URL from the entry in the registry, here `https://127.0.0.1:8082/actuator/health`, together with the
 metadata that contains the login.
 
 From here on, nobody calls the next step. Each part waits for the event of the part before:
 
-```mermaid
-sequenceDiagram
-    participant S as event store
-    participant T as health check
-    participant D as endpoint detection
-    participant I as info check
-    participant O as order-service
-    S-->>T: InstanceRegisteredEvent
-    T->>O: GET /actuator/health
-    T->>S: InstanceStatusChangedEvent (UNKNOWN to UP)
-    S-->>D: InstanceStatusChangedEvent
-    D->>O: GET /actuator (the list of endpoints)
-    D->>S: InstanceEndpointsDetectedEvent
-    S-->>I: InstanceEndpointsDetectedEvent
-    I->>O: GET /actuator/info
-    I->>S: InstanceInfoChangedEvent
-```
+<img src="images/diagrams/sba-internals-03-from-the-registry-to-the-first-status.jpg" width="1000" alt="From the registry to the first status">
 
 The list of endpoints decides which pages the instance gets: without `caches` in it, there is no *Caches* page. If
 `/actuator` can't be read, SBA tries the known endpoints one by one with an `OPTIONS` request.
@@ -179,38 +144,14 @@ Below the filters is Spring Boot's normal `WebClient`. That's why one property i
 The dashboard is a JavaScript application. It loads the list of applications once. After that it keeps a connection open,
 and `admin-server` sends each change through it (**server-sent events**):
 
-```mermaid
-sequenceDiagram
-    participant B as Browser
-    participant A as admin-server
-    B->>A: GET /
-    A-->>B: the page and its scripts
-    B->>A: GET /applications (JSON)
-    A-->>B: all applications
-    B->>A: GET /applications (event stream, stays open)
-    loop whenever there is a new event
-        A-->>B: the application that changed
-    end
-```
+<img src="images/diagrams/sba-internals-04-how-the-browser-gets-its-data.jpg" width="714" alt="How the browser gets its data">
 
 So the browser doesn't ask for the status again and again. If the dashboard seems frozen behind a proxy, check whether
 the proxy holds such responses back or closes the connection.
 
 Pages such as *Metrics* show data that SBA doesn't have. It gets them from the service, as a go-between:
 
-```mermaid
-sequenceDiagram
-    participant B as Browser
-    participant P as InstancesProxyController
-    participant W as InstanceWebClient
-    participant O as order-service
-    B->>P: GET /instances/{id}/actuator/metrics
-    P->>W: forward to the instance with this id
-    W->>O: GET /actuator/metrics + login + certificate
-    O-->>W: 200 JSON
-    W-->>P: 200 JSON
-    P-->>B: 200 JSON
-```
+<img src="images/diagrams/sba-internals-05-how-the-browser-gets-its-data.jpg" width="1000" alt="How the browser gets its data">
 
 The browser never talks to a service. It neither needs a network connection to it nor sees its password. The other side
 of the coin: whoever is logged in to `admin-server` can do everything that `admin-server` may do. Changes, such as a new

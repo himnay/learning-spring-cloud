@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant A as Spring application
+    participant C as Eureka client
+    participant E as registry node
+    C->>E: GET /eureka/apps/delta
+    E-->>C: added, modified, deleted + hash
+    C->>C: apply the changes, compute the hash
+    opt the hashes differ
+        C->>E: GET /eureka/apps/
+        E-->>C: the whole list
+    end
+    C->>A: HeartbeatEvent: "the list was refreshed"

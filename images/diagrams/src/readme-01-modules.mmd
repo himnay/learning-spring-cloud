@@ -1,0 +1,11 @@
+flowchart TB
+    Client["curl / browser"] -->|"http"| GW
+    subgraph APP["the application"]
+        GW["gateway-service<br/>:8080"] --> OS["order-service<br/>:8082"]
+        GW --> PS["product-service<br/>:8083"]
+        GW --> US["user-service<br/>:8081"]
+        OS -->|"who ordered this?"| US
+    end
+    APP -. "I am alive, and<br/>where are the others?" .-> EU["eureka-server<br/>:8761 – :8763<br/>the registry"]
+    AD["admin-server :8084<br/>the dashboard"] -. "how are you?" .-> APP
+    AD -. "who is there?" .-> EU

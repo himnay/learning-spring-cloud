@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant B as Browser
+    participant P as InstancesProxyController
+    participant W as InstanceWebClient
+    participant O as order-service
+    B->>P: GET /instances/{id}/actuator/metrics
+    P->>W: forward to the instance with this id
+    W->>O: GET /actuator/metrics + login + certificate
+    O-->>W: 200 JSON
+    W-->>P: 200 JSON
+    P-->>B: 200 JSON

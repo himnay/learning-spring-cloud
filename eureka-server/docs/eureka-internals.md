@@ -36,13 +36,7 @@ application and replaces a few parts. This page was checked against the sources 
 <a id="1-the-registry-in-one-picture"></a>
 ## <span style="color:hsl(20,80%,58%)">1. <a name="h-01-the-registry-in-one-picture"><img src="images/icons/heading/eureka-internals/01-the-registry-in-one-picture.svg" height="36" align="middle" alt="The registry in one picture"></a></span>
 
-```mermaid
-flowchart LR
-    S["services"] -->|"register, heartbeat, goodbye"| M["the map<br/>(in memory)"]
-    T["timer, every 30 s"] -->|"remove the silent ones"| M
-    M -->|"every change"| Q["one queue per node"] --> N["the other nodes"]
-    M --> C["two caches"] -->|"the list"| R["callers"]
-```
+<img src="images/diagrams/eureka-internals-01-the-registry-in-one-picture.jpg" width="1000" alt="The registry in one picture">
 
 The map has two levels: first the service name, then the instance. `ORDER-SERVICE` leads to one entry per running
 `order-service`. Nothing is written to disk. A node that restarts gets its map back from another node, or from the
@@ -82,21 +76,7 @@ late, no heartbeat could come in during that time either. So every lease gets th
 
 The node changes its map, answers, and only then tells the other nodes:
 
-```mermaid
-sequenceDiagram
-    participant C as order-service
-    participant R as peer1: the map
-    participant B as peer1: queue for peer2
-    participant P as peer2
-    C->>R: POST /eureka/apps/ORDER-SERVICE
-    R->>R: store the entry with a new lease
-    R->>R: note the change, clear the prepared answers
-    R->>B: queue "register ORDER-SERVICE"
-    R-->>C: 204
-    B->>P: POST /eureka/peerreplication/batch
-    P->>P: do the same, but don't pass it on
-    P-->>B: 200, one status per item
-```
+<img src="images/diagrams/eureka-internals-02-writing-a-service-registers.jpg" width="1000" alt="Writing: a service registers">
 
 *Note the change, clear the prepared answers* is for the callers that read later. The **note of the change** lets callers ask "what is new?" instead
 of loading the whole list; it is kept for 3 minutes. The **prepared answers** are explained in
@@ -157,26 +137,7 @@ list (the root README's [FAQ](../../README.md#faq-eureka-ap) compares it with ot
 Every service asks for the list every 30 seconds. Turning the map into JSON each time would be a waste, since the answer
 is nearly always the same. So a node keeps prepared answers, in **two caches**, one behind the other:
 
-```mermaid
-sequenceDiagram
-    participant C as gateway-service
-    participant RO as read-only cache
-    participant RW as read-write cache
-    participant M as the map
-    loop every 30 s
-        RO->>RW: copy the answers that changed
-    end
-    C->>RO: GET /eureka/apps/delta
-    alt the answer is there
-        RO-->>C: 200, up to 30 s old
-    else the first request of this kind
-        RO->>RW: get
-        RW->>M: build the answer, unless it is there
-        M-->>RW: the changes + a hash of the whole list
-        RW-->>RO: the answer, now in both caches
-        RO-->>C: 200
-    end
-```
+<img src="images/diagrams/eureka-internals-03-reading-why-news-arrives-late.jpg" width="1000" alt="Reading: why news arrives late">
 
 - The **read-write cache** is always right: each change to the map clears the answers it affects.
 - The **read-only cache** is what callers normally get. It is refreshed every 30 seconds and doesn't notice changes in
@@ -227,19 +188,7 @@ picks the instances at random, so that no service loses all of its instances fir
 
 A node is also a client of the other nodes, and that's how it gets its first list:
 
-```mermaid
-sequenceDiagram
-    participant B as EurekaServerBootstrap
-    participant M as the map
-    participant C as the node's own Eureka client
-    loop until there is something, at most 5 tries, 30 s apart
-        B->>C: which instances do the others know?
-        C-->>B: their list
-        B->>M: register each one
-    end
-    B->>M: open for traffic
-    M->>M: set the heartbeat threshold, start the timer
-```
+<img src="images/diagrams/eureka-internals-04-how-a-node-starts.jpg" width="851" alt="How a node starts">
 
 What if there is nobody to copy from? Netflix's answer is careful: refuse to give out the list for 5 minutes (`403`), so
 that no caller replaces a good copy with an empty one. A single node would then be useless for its first 5 minutes.
@@ -261,54 +210,17 @@ The rest of the client's work is to keep the copy and its own entry up to date.
 
 **Starting.** The client loads the whole list first, and registers only when the application can take requests:
 
-```mermaid
-sequenceDiagram
-    participant A as Spring application
-    participant C as Eureka client
-    participant E as registry node
-    A->>C: create
-    C->>E: GET /eureka/apps/
-    E-->>C: the whole list
-    C->>C: keep the instances that are UP, start the timers
-    A->>C: the web server is ready: STARTING becomes UP
-    C->>E: POST /eureka/apps/ORDER-SERVICE
-    E-->>C: 204
-```
+<img src="images/diagrams/eureka-internals-05-the-client-a-copy-of-the-list-in-every-service.jpg" width="1000" alt="The client: a copy of the list in every service">
 
 **The heartbeat, every 10 seconds.** A `404` means "I don't know you", and the client registers again:
 
-```mermaid
-sequenceDiagram
-    participant C as Eureka client
-    participant E as registry node
-    C->>E: PUT /eureka/apps/ORDER-SERVICE/{id}
-    alt known
-        E-->>C: 200
-    else unknown, or the client has newer data
-        E-->>C: 404
-        C->>E: POST /eureka/apps/ORDER-SERVICE
-        E-->>C: 204
-    end
-```
+<img src="images/diagrams/eureka-internals-06-the-client-a-copy-of-the-list-in-every-service.jpg" width="674" alt="The client: a copy of the list in every service">
 
 **The update, every 30 seconds.** Only the changes are sent, together with a hash of the whole list. The client applies
 the changes, computes the hash of its own copy, and compares. If they differ, it has missed something and loads
 everything again:
 
-```mermaid
-sequenceDiagram
-    participant A as Spring application
-    participant C as Eureka client
-    participant E as registry node
-    C->>E: GET /eureka/apps/delta
-    E-->>C: added, modified, deleted + hash
-    C->>C: apply the changes, compute the hash
-    opt the hashes differ
-        C->>E: GET /eureka/apps/
-        E-->>C: the whole list
-    end
-    C->>A: HeartbeatEvent: "the list was refreshed"
-```
+<img src="images/diagrams/eureka-internals-07-the-client-a-copy-of-the-list-in-every-service.jpg" width="1000" alt="The client: a copy of the list in every service">
 
 The hash is simply the number of instances per status, such as `UP_8_`. The event at the end is for others in the same
 application. Spring Boot Admin uses it to look for new instances.

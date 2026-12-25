@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant O as order-service
+    participant P1 as peer1 :8761
+    participant P2 as peer2 :8762
+    participant G as gateway-service
+    O->>P1: register ORDER-SERVICE
+    P1-->>O: 204, done
+    P1->>P2: the same registration, within about half a second
+    G->>P2: what has changed?
+    P2-->>G: ORDER-SERVICE was added

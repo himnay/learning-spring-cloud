@@ -1,0 +1,6 @@
+flowchart LR
+    D["discovery"] --> S["event store"]
+    S -->|"every new event"| T["checks: health, endpoints, info"]
+    T -->|"what they found"| S
+    S -->|"every new event"| B["browser"]
+    S -->|"every new event"| N["notifications<br/>(not set up here)"]

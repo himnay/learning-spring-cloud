@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant B as Browser
+    participant A as admin-server
+    B->>A: GET /
+    A-->>B: 302 to /login
+    B->>A: GET /login
+    A-->>B: login page + XSRF-TOKEN cookie
+    B->>A: POST /login with user, password and token
+    A->>A: write AUTHENTICATION_SUCCESS to the audit log
+    A-->>B: 302 to / + SESSION cookie
