@@ -1,6 +1,6 @@
 flowchart LR
-    G["GET /api/orders/{id}"] --> S["OrderService.findById"]
-    S -->|"1. look here first"| CA[("Caffeine cache")]
-    S -->|"2. only if not found"| DB[("Postgres")]
-    R["OrderCacheRefresher<br/>at startup, then every 5 min"] -->|"read all orders"| DB
-    R -->|"write each one, restart its 10 min"| CA
+    G["GET /api/orders/{id}"] -->|"3"| S["OrderService.findById"]
+    S -->|"4. look here first"| CA[("Caffeine cache")]
+    S -->|"5. only if not found"| DB[("Postgres")]
+    R["OrderCacheRefresher<br/>at startup, then every 5 min"] -->|"1. read all orders"| DB
+    R -->|"2. write each one, restart its 10 min"| CA

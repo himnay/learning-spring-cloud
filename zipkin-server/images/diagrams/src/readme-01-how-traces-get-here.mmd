@@ -1,6 +1,6 @@
 flowchart LR
-    GW["gateway-service"] -- " OTLP/HTTP " --> ZIP
-    ORD["order-service"] -- " OTLP/HTTP " --> ZIP
-    USR["user-service"] -- " OTLP/HTTP " --> ZIP
-    PRD["product-service"] -- " OTLP/HTTP " --> ZIP
-    ZIP["zipkin-server :9411<br/>/v1/traces (OTLP) · /api/v2/** · UI /zipkin<br/>in-memory storage"] -- " register " --> EUR["eureka-server :8761"]
+    GW["gateway-service"] -->|"1. OTLP/HTTP"| ZIP
+    ORD["order-service"] -->|"1. OTLP/HTTP"| ZIP
+    USR["user-service"] -->|"1. OTLP/HTTP"| ZIP
+    PRD["product-service"] -->|"1. OTLP/HTTP"| ZIP
+    ZIP["zipkin-server :9411<br/>/v1/traces (OTLP) · /api/v2/** · UI /zipkin<br/>in-memory storage"] -->|"register"| EUR["eureka-server :8761"]

@@ -44,7 +44,7 @@ If nothing has changed, nothing is written. A health check that says `UP` again 
 This has two advantages. The history comes for free: the *Journal* page simply shows the events. And the parts of SBA
 don't need to know each other. Each one subscribes to the events and picks those that concern it:
 
-<img src="images/diagrams/sba-internals-01-the-diary-state-as-a-list-of-events.jpg" width="906" alt="The diary: state as a list of events">
+<img src="images/diagrams/sba-internals-01-the-diary-state-as-a-list-of-events.jpg" width="983" alt="The diary: state as a list of events">
 
 The store is in memory and keeps the last 100 events of each instance. After a restart of `admin-server` the Journal is
 empty, and all instances are found again.

@@ -1,6 +1,6 @@
 flowchart LR
-    S["50 services<br/>sample 100 % locally"] -- OTLP --> L1["Collector tier 1<br/>load-balancing exporter<br/>(routing key: trace ID)"]
-    L1 -- "all spans of trace X" --> T1["Collector tier 2 #1<br/>tail_sampling"]
-    L1 -- "all spans of trace Y" --> T2["Collector tier 2 #2<br/>tail_sampling"]
-    T1 --> ST["Trace storage<br/>(Zipkin + Elasticsearch/Cassandra, TTL)"]
-    T2 --> ST
+    S["50 services<br/>sample 100 % locally"] -->|"1. OTLP"| L1["Collector tier 1<br/>load-balancing exporter<br/>(routing key: trace ID)"]
+    L1 -->|"2. all spans of trace X"| T1["Collector tier 2 #1<br/>tail_sampling"]
+    L1 -->|"2. all spans of trace Y"| T2["Collector tier 2 #2<br/>tail_sampling"]
+    T1 -->|"3"| ST["Trace storage<br/>(Zipkin + Elasticsearch/Cassandra, TTL)"]
+    T2 -->|"3"| ST

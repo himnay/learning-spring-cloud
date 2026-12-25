@@ -1,5 +1,5 @@
 flowchart LR
-    S["services"] -->|"register, heartbeat, goodbye"| M["the map<br/>(in memory)"]
-    T["timer, every 30 s"] -->|"remove the silent ones"| M
-    M -->|"every change"| Q["one queue per node"] --> N["the other nodes"]
-    M --> C["two caches"] -->|"the list"| R["callers"]
+    S["services"] -->|"1. register, heartbeat, goodbye"| M["the map<br/>(in memory)"]
+    T["timer, every 30 s"] -->|"1. remove the silent ones"| M
+    M -->|"2. every change"| Q["one queue per node"] -->|"3"| N["the other nodes"]
+    M -->|"2"| C["two caches"] -->|"3. the list"| R["callers"]

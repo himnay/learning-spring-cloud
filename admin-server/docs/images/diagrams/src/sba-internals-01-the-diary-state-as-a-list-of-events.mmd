@@ -1,6 +1,6 @@
 flowchart LR
-    D["discovery"] --> S["event store"]
-    S -->|"every new event"| T["checks: health, endpoints, info"]
-    T -->|"what they found"| S
-    S -->|"every new event"| B["browser"]
-    S -->|"every new event"| N["notifications<br/>(not set up here)"]
+    D["discovery"] -->|"1"| S["event store"]
+    S -->|"2. every new event"| T["checks: health, endpoints, info"]
+    T -->|"3. what they found"| S
+    S -->|"2. every new event"| B["browser"]
+    S -->|"2. every new event"| N["notifications<br/>(not set up here)"]

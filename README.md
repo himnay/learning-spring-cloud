@@ -43,7 +43,7 @@ This page tells the story of how the services work together. Each module has its
 The solid arrows are the requests a user causes. The dotted ones run in the background all the time: every service
 tells the registry it is alive, and the admin dashboard asks every service how it is doing.
 
-<img src="images/diagrams/readme-01-modules.jpg" width="595" alt="Modules">
+<img src="images/diagrams/readme-01-modules.jpg" width="689" alt="Modules">
 
 | Module (README)                                | Port               | What it does                                                                                         | API and UI                                                                                                                    |
 |------------------------------------------------|--------------------|------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------|

@@ -138,7 +138,7 @@ Reading one order by its id is the most common request, and orders rarely change
 memory, in a Caffeine cache. There are two ways into it: a request that didn't find its order, and a job that loads all
 orders in advance.
 
-<img src="images/diagrams/readme-01-the-cache-and-the-job-that-keeps-it-warm.jpg" width="974" alt="The cache, and the job that keeps it warm">
+<img src="images/diagrams/readme-01-the-cache-and-the-job-that-keeps-it-warm.jpg" width="1000" alt="The cache, and the job that keeps it warm">
 
 **The request.** [`OrderService.findById`](src/main/java/com/learning/discovery/order/service/OrderService.java) is
 marked `@Cacheable`. Spring looks for the id in the cache first and calls the method only if it isn't there. An unknown

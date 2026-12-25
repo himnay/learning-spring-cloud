@@ -1,8 +1,8 @@
 flowchart LR
-    R[DELETE /api/users/42] --> T[user-service tx:<br/>anonymise row + outbox UserErased 42]
-    T --> L[(erasure ledger:<br/>42, requested, per-service status)]
-    T --> E[UserErased event]
-    E --> O[order-service:<br/>scrub any snapshot PII,<br/>evict caches, ack]
-    E --> X[other consumers: ack]
-    O --> L
-    X --> L
+    R[DELETE /api/users/42] -->|"1"| T[user-service tx:<br/>anonymise row + outbox UserErased 42]
+    T -->|"2"| L[(erasure ledger:<br/>42, requested, per-service status)]
+    T -->|"2"| E[UserErased event]
+    E -->|"3"| O[order-service:<br/>scrub any snapshot PII,<br/>evict caches, ack]
+    E -->|"3"| X[other consumers: ack]
+    O -->|"4"| L
+    X -->|"4"| L
