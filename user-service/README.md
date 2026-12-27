@@ -115,7 +115,7 @@ curl -u admin:admin https://localhost:8082/api/orders/101/with-user    # through
 
 ### The database starts by itself
 
-At startup, `spring-boot-docker-compose` runs [docker-compose.yml](../docker-compose.yml) and connects to the Postgres
+At startup, `spring-boot-docker-compose` runs [docker-compose.postgres.yml](../docker-compose.postgres.yml) and connects to the Postgres
 in it, on `localhost:5432` (schema `user_service`). Flyway then creates the table and inserts the rows above
 ([migrations](src/main/resources/db/migration/)). With `java -jar`, start the container yourself; the
 [order-service README](../order-service/README.md#run) explains the details, which are the same here.
@@ -468,7 +468,7 @@ availability and geography, not throughput.*** If you add them, route read-only 
     takes every instance out of rotation, even though the primary could serve reads. Same lesson as
     [order-service Q3](../order-service/README.md#qa-postgres-outage-readiness).
   - ***Flyway*** must run against the primary only. Give it its own datasource or URL.
-  - ***docker-compose*** starts a single Postgres (`postgres:18` on 5432). Testing lag needs a real replica (a
+  - ***docker-compose*** starts a single Postgres (PostgreSQL 19 on 5432). Testing lag needs a real replica (a
     streaming-replication container pair), or the read-your-writes bug only appears in production.
 - ***Monitor*** — replica lag (seconds and bytes), share of reads on the replica, pool wait time per target, and
   stale-read complaints after profile updates.

@@ -1,24 +1,6 @@
 name: learning-spring-cloud
 
 services:
-  # ── PostgreSQL: one database for user-, order- and product-service, each in its own schema ──
-  # The first of them to start brings it up (spring-boot-docker-compose); it keeps running when they stop.
-  # jdbc:postgresql://localhost:5432/postgres (admin / admin)
-  postgres:
-    image: postgres:18
-    container_name: learning-spring-cloud-postgres
-    environment:
-      POSTGRES_DB: postgres
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin             # local demo only
-    ports:
-      - "5432:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin -d postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   # ── Splunk: collects the logs in ./logs ── docker compose up -d splunk
   # http://localhost:8000 (admin / observability), first search: index=services
   splunk:

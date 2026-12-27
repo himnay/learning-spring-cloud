@@ -99,17 +99,18 @@ curl https://localhost:8082/actuator/health          # public
 
 ### The database starts by itself
 
-When the service starts, `spring-boot-docker-compose` runs [docker-compose.yml](../docker-compose.yml), waits for
-Postgres 18 and reads the address and login from the running container. That's why there is no database URL to
-configure. The container keeps running when the service stops, because `user-service` and `product-service` use it too.
+When the service starts, `spring-boot-docker-compose` runs [docker-compose.postgres.yml](../docker-compose.postgres.yml), waits for
+Postgres 19 and reads the address and login from the running container. That's why there is no database URL to
+configure. The container keeps running when the service stops, because `user-service`, `product-service` and my other projects use it too.
 
 - **`localhost:5432`**, database `postgres`, user and password `admin`. The tables are in the schema `order_service`.
-- **To start over with fresh data:** `docker compose down` in the repo root. This removes the tables of all three
-  services; Flyway creates and fills them again at the next start.
+- **To start over with fresh data:** drop this service's schema with
+  `docker exec shared-postgres psql -U admin -d postgres -c 'drop schema order_service cascade'`. Flyway creates and
+  fills it again at the next start.
 - **With `java -jar`** nothing starts the container, because the jar doesn't contain that library. The service then uses
   `POSTGRES_HOST`, `POSTGRES_USER` and `POSTGRES_PASSWORD`, which default to the same database.
 
-The path to the compose file, `order-service/docker-compose.yaml`, is relative to the **repo root**. The `pom.xml` sets
+The path to the compose file, `docker-compose.postgres.yml`, is relative to the **repo root**. The `pom.xml` sets
 that as the working directory for `spring-boot:run`, and IDE run configurations use it anyway. The log file
 `logs/order-service.log` lands there as well.
 

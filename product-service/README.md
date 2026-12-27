@@ -85,7 +85,7 @@ curl -u admin:admin http://localhost:8080/api/products/201             # through
 
 ### The database starts by itself
 
-At startup, `spring-boot-docker-compose` runs [docker-compose.yml](../docker-compose.yml) and connects to the Postgres
+At startup, `spring-boot-docker-compose` runs [docker-compose.postgres.yml](../docker-compose.postgres.yml) and connects to the Postgres
 in it, on `localhost:5432` (schema `product_service`). Flyway then creates the table and inserts the rows above
 ([migrations](src/main/resources/db/migration/)). With `java -jar`, start the container yourself; the
 [order-service README](../order-service/README.md#run) explains the details, which are the same here.

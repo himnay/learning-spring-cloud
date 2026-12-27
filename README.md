@@ -75,8 +75,8 @@ so their order doesn't matter. Zipkin tries only for a moment: started before th
 but never appears on the Eureka dashboard.
 
 You need Docker: `user-service`, `order-service` and `product-service` share one Postgres from
-[docker-compose.yml](docker-compose.yml) (`localhost:5432`, database `postgres`, `admin` / `admin`), each with its own
-schema. The first one to start brings it up.
+[docker-compose.postgres.yml](docker-compose.postgres.yml) (`localhost:5432`, database `postgres`, `admin` / `admin`), each with its own
+schema. The first one to start brings it up, unless another of my projects did already: they all share it.
 
 ```bash
 cd learning-spring-cloud
@@ -97,7 +97,7 @@ mvn -pl zipkin-server spring-boot:run &      # optional: tracing UI
 ```
 
 To run jars instead, build with `mvn clean package` and use `java -jar`. The jar doesn't start Docker Compose, so start
-the database yourself with `docker compose up -d postgres`. The three services then
+the database yourself with `docker compose -f docker-compose.postgres.yml up -d --wait`. The three services then
 find it through the defaults in their `application.yml`; override `POSTGRES_HOST`, `POSTGRES_USER` and `POSTGRES_PASSWORD` for
 another database.
 

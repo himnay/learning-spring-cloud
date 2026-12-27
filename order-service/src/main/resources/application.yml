@@ -24,7 +24,7 @@ spring:
             type: PKCS12
   docker:
     compose:
-      file: docker-compose.yml
+      file: docker-compose.postgres.yml
       lifecycle-management: start-only   # the other services use the same database, so leave it running
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:postgres}
