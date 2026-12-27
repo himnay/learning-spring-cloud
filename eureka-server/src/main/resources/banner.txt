@@ -1,17 +1,15 @@
-${AnsiColor.BRIGHT_GREEN}
- _____ _   _ ____  _____ _  __    _
-| ____| | | |  _ \| ____| |/ /   / \
-|  _| | | | | |_) |  _| | ' /   / _ \
-| |___| |_| |  _ <| |___| . \  / ___ \
-|_____|\___/|_| \_\_____|_|\_\/_/   \_\
+${AnsiColor.226} _____ _   _ ____  _____ _  __    _
+${AnsiColor.220}| ____| | | |  _ \| ____| |/ /   / \
+${AnsiColor.214}|  _| | | | | |_) |  _| | ' /   / _ \
+${AnsiColor.208}| |___| |_| |  _ <| |___| . \  / ___ \
+${AnsiColor.203}|_____|\___/|_| \_\_____|_|\_\/_/   \_\
 ${AnsiColor.DEFAULT}
-:: Project Metadata ::
-- ${AnsiColor.BRIGHT_YELLOW}Project Name${AnsiColor.DEFAULT}      : eureka-server
-- ${AnsiColor.BRIGHT_YELLOW}Description${AnsiColor.DEFAULT}       : Eureka service registry — dashboard at /
-- ${AnsiColor.BRIGHT_YELLOW}Group Id${AnsiColor.DEFAULT}          : com.learning
-- ${AnsiColor.BRIGHT_YELLOW}Artifact Id${AnsiColor.DEFAULT}       : eureka-server
-- ${AnsiColor.BRIGHT_YELLOW}Project Version${AnsiColor.DEFAULT}   : 0.0.1-SNAPSHOT
-- ${AnsiColor.BRIGHT_YELLOW}Spring Boot${AnsiColor.DEFAULT}       : ${spring-boot.version}
-- ${AnsiColor.BRIGHT_YELLOW}Spring Cloud${AnsiColor.DEFAULT}      : 2025.1.4
-- ${AnsiColor.BRIGHT_YELLOW}Java Version${AnsiColor.DEFAULT}      : ${java.version}
-- ${AnsiColor.BRIGHT_YELLOW}Dashboard${AnsiColor.DEFAULT}         : http://localhost:${server.port}
+${AnsiColor.GREEN} :: eureka-server ::${AnsiColor.DEFAULT}      (v0.0.1-SNAPSHOT)
+${AnsiColor.GREEN} :: Spring Boot ::${AnsiColor.DEFAULT}        (${spring-boot.version})
+${AnsiColor.GREEN} :: Java ::${AnsiColor.DEFAULT}               (${java.version})
+${AnsiColor.GREEN} :: Port ::${AnsiColor.DEFAULT}               ${server.port:8080}
+${AnsiColor.GREEN} :: Spring Cloud ::${AnsiColor.DEFAULT}       2025.1.4
+${AnsiColor.GREEN} :: Dashboard ::${AnsiColor.DEFAULT}          http://localhost:${server.port}
+${AnsiColor.GREEN} :: Profile ::${AnsiColor.DEFAULT}            ${spring.profiles.active:default}
+
+ Eureka service registry — dashboard at /

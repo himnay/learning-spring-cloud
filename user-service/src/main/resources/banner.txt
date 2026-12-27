@@ -1,17 +1,16 @@
-${AnsiColor.BRIGHT_CYAN}
- _   _ ____  _____ ____    ______     ______
-| | | / ___|| ____|  _ \  / ___\ \   / / ___|
-| | | \___ \|  _| | |_) | \___ \\ \ / / |
-| |_| |___) | |___|  _ <   ___) |\ V /| |___
- \___/|____/|_____|_| \_\ |____/  \_/  \____|
+${AnsiColor.51} _   _ ____  _____ ____    ______     ______
+${AnsiColor.45}| | | / ___|| ____|  _ \  / ___\ \   / / ___|
+${AnsiColor.39}| | | \___ \|  _| | |_) | \___ \\ \ / / |
+${AnsiColor.63}| |_| |___) | |___|  _ <   ___) |\ V /| |___
+${AnsiColor.99} \___/|____/|_____|_| \_\ |____/  \_/  \____|
 ${AnsiColor.DEFAULT}
-:: Project Metadata ::
-- ${AnsiColor.BRIGHT_YELLOW}Project Name${AnsiColor.DEFAULT}      : user-service
-- ${AnsiColor.BRIGHT_YELLOW}Description${AnsiColor.DEFAULT}       : Microservice exposing /api/users, registers with Eureka
-- ${AnsiColor.BRIGHT_YELLOW}Group Id${AnsiColor.DEFAULT}          : com.learning
-- ${AnsiColor.BRIGHT_YELLOW}Artifact Id${AnsiColor.DEFAULT}       : user-service
-- ${AnsiColor.BRIGHT_YELLOW}Project Version${AnsiColor.DEFAULT}   : 0.0.1-SNAPSHOT
-- ${AnsiColor.BRIGHT_YELLOW}Spring Boot${AnsiColor.DEFAULT}       : ${spring-boot.version}
-- ${AnsiColor.BRIGHT_YELLOW}Spring Cloud${AnsiColor.DEFAULT}      : 2025.1.4
-- ${AnsiColor.BRIGHT_YELLOW}Java Version${AnsiColor.DEFAULT}      : ${java.version}
-- ${AnsiColor.BRIGHT_YELLOW}Swagger UI${AnsiColor.DEFAULT}        : https://localhost:${server.port}/swagger-ui.html
+${AnsiColor.GREEN} :: user-service ::${AnsiColor.DEFAULT}       (v0.0.1-SNAPSHOT)
+${AnsiColor.GREEN} :: Spring Boot ::${AnsiColor.DEFAULT}        (${spring-boot.version})
+${AnsiColor.GREEN} :: Java ::${AnsiColor.DEFAULT}               (${java.version})
+${AnsiColor.GREEN} :: Port ::${AnsiColor.DEFAULT}               ${server.port:8080}
+${AnsiColor.GREEN} :: Database ::${AnsiColor.DEFAULT}           ${spring.datasource.url}
+${AnsiColor.GREEN} :: Spring Cloud ::${AnsiColor.DEFAULT}       2025.1.4
+${AnsiColor.GREEN} :: Swagger UI ::${AnsiColor.DEFAULT}         https://localhost:${server.port}/swagger-ui.html
+${AnsiColor.GREEN} :: Profile ::${AnsiColor.DEFAULT}            ${spring.profiles.active:default}
+
+ Microservice exposing /api/users, registers with Eureka
