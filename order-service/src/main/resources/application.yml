@@ -24,11 +24,16 @@ spring:
             type: PKCS12
   docker:
     compose:
-      file: order-service/docker-compose.yaml
+      file: docker-compose.yml
+      lifecycle-management: start-only   # the other services use the same database, so leave it running
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5433/orders}
-    username: ${DB_USER:orders}
-    password: ${DB_PASSWORD:orders}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:postgres}
+    username: ${POSTGRES_USER:admin}
+    password: ${POSTGRES_PASSWORD:admin}
+    hikari:
+      schema: order_service
+  flyway:
+    default-schema: order_service   # Flyway creates it at the first start
   cache:
     type: caffeine
     cache-names: orders

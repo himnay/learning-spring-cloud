@@ -22,20 +22,25 @@ spring:
             location: classpath:tls/truststore.p12
             password: ${TLS_TRUSTSTORE_PASSWORD:changeit}
             type: PKCS12
-  # Datasource comes from user-service/docker-compose.yaml (spring-boot-docker-compose starts Postgres and wires
+  # Datasource comes from the root docker-compose.yml (spring-boot-docker-compose starts Postgres and wires
   # the URL/credentials); Flyway runs db/migration/V*.sql on startup. The path is relative to the working
   # directory, which is the repo root: IntelliJ run configs use it, and so does spring-boot-maven-plugin
   # (<workingDirectory> in pom.xml).
   docker:
     compose:
-      file: user-service/docker-compose.yaml
+      file: docker-compose.yml
+      lifecycle-management: start-only   # the other services use the same database, so leave it running
   # Fallback for `java -jar`: spring-boot-docker-compose is an optional dependency, so the packaged jar doesn't
-  # contain it and nothing wires the URL. These match user-service/docker-compose.yaml; when compose support is active
-  # (IDE, spring-boot:run) its connection details take precedence. Override with DB_URL / DB_USER / DB_PASSWORD.
+  # contain it and nothing wires the URL. These match docker-compose.yml; when compose support is active
+  # (IDE, spring-boot:run) its connection details take precedence. Override with POSTGRES_HOST, POSTGRES_USER, ...
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5434/users}
-    username: ${DB_USER:users}
-    password: ${DB_PASSWORD:users}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:postgres}
+    username: ${POSTGRES_USER:admin}
+    password: ${POSTGRES_PASSWORD:admin}
+    hikari:
+      schema: user_service
+  flyway:
+    default-schema: user_service   # Flyway creates it at the first start
   security:
     user:
       name: ${ACTUATOR_USER:admin}
