@@ -68,12 +68,6 @@
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-docker-compose</artifactId>
-            <scope>runtime</scope>
-            <optional>true</optional>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
         <dependency>
@@ -131,7 +125,7 @@
                     <environmentVariables>
                         <LOG_DIR>${project.basedir}/../logs</LOG_DIR>
                     </environmentVariables>
-                    <!-- Same working directory as IDE run configs (repo root), so spring.docker.compose.file resolves -->
+                    <!-- the repository root, the same as in the IDE -->
                     <workingDirectory>${maven.multiModuleProjectDirectory}</workingDirectory>
                 </configuration>
             </plugin>

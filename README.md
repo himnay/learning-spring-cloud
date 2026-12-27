@@ -74,9 +74,7 @@ The registry goes first, because everyone else registers with it. The Spring ser
 so their order doesn't matter. Zipkin tries only for a moment: started before the registry, it collects traces as usual
 but never appears on the Eureka dashboard.
 
-You need Docker: `user-service`, `order-service` and `product-service` share one Postgres from
-[docker-compose.postgres.yml](docker-compose.postgres.yml) (`localhost:5432`, database `postgres`, `admin` / `admin`), each with its own
-schema. The first one to start brings it up, unless another of my projects did already: they all share it.
+`user-service`, `order-service` and `product-service` need a database. The database is the PostgreSQL 19 installed on the machine itself: `localhost:5432`, database `postgres`, user and password `admin`. All my projects share it, each with its own schema. On a new machine, [install PostgreSQL](https://www.postgresql.org/download/) and create the user with `sudo -u postgres psql -c "create role admin superuser login password 'admin'"`.
 
 ```bash
 cd learning-spring-cloud
@@ -96,9 +94,8 @@ mvn -pl admin-server spring-boot:run &
 mvn -pl zipkin-server spring-boot:run &      # optional: tracing UI
 ```
 
-To run jars instead, build with `mvn clean package` and use `java -jar`. The jar doesn't start Docker Compose, so start
-the database yourself with `docker compose -f docker-compose.postgres.yml up -d --wait`. The three services then
-find it through the defaults in their `application.yml`; override `POSTGRES_HOST`, `POSTGRES_USER` and `POSTGRES_PASSWORD` for
+To run jars instead, build with `mvn clean package` and use `java -jar`. The three services
+find the database through the defaults in their `application.yml`; override `POSTGRES_HOST`, `POSTGRES_USER` and `POSTGRES_PASSWORD` for
 another database.
 
 <a id="verify"></a>

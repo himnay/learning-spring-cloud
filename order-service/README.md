@@ -67,7 +67,6 @@ public record OrderWithUser(Order order, UserSummary user) {}         // the ans
 | web                 | `spring-boot-starter-webmvc`, `springdoc-openapi-starter-webmvc-ui`                                                  |
 | registry            | `spring-cloud-starter-netflix-eureka-client`, `spring-cloud-starter-loadbalancer`                                    |
 | database            | `spring-boot-starter-data-jdbc`, `spring-boot-starter-flyway`, `flyway-database-postgresql`, `postgresql`            |
-| local database      | `spring-boot-docker-compose` (optional)                                                                              |
 | cache               | `spring-boot-starter-cache`, `caffeine`                                                                              |
 | login and sessions  | `spring-boot-starter-security`, `spring-boot-starter-session-jdbc`                                                   |
 | operations          | `spring-boot-starter-actuator`, `spring-boot-starter-quartz`, `spring-boot-starter-opentelemetry`, `jolokia-support-springboot` |
@@ -97,22 +96,18 @@ curl -u admin:admin https://localhost:8082/api/orders/101/with-user
 curl https://localhost:8082/actuator/health          # public
 ```
 
-### The database starts by itself
+### The database
 
-When the service starts, `spring-boot-docker-compose` runs [docker-compose.postgres.yml](../docker-compose.postgres.yml), waits for
-Postgres 19 and reads the address and login from the running container. That's why there is no database URL to
-configure. The container keeps running when the service stops, because `user-service`, `product-service` and my other projects use it too.
+The service connects to the PostgreSQL 19 installed on your machine, which `user-service`, `product-service` and my other projects use too. The [main README](../README.md) says how to set it up.
 
 - **`localhost:5432`**, database `postgres`, user and password `admin`. The tables are in the schema `order_service`.
+- **For another database** set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD`.
 - **To start over with fresh data:** drop this service's schema with
-  `docker exec shared-postgres psql -U admin -d postgres -c 'drop schema order_service cascade'`. Flyway creates and
+  `PGPASSWORD=admin psql -h localhost -U admin -d postgres -c 'drop schema order_service cascade'`. Flyway creates and
   fills it again at the next start.
-- **With `java -jar`** nothing starts the container, because the jar doesn't contain that library. The service then uses
-  `POSTGRES_HOST`, `POSTGRES_USER` and `POSTGRES_PASSWORD`, which default to the same database.
 
-The path to the compose file, `docker-compose.postgres.yml`, is relative to the **repo root**. The `pom.xml` sets
-that as the working directory for `spring-boot:run`, and IDE run configurations use it anyway. The log file
-`logs/order-service.log` lands there as well.
+`spring-boot:run` uses the **repo root** as working directory, as IDE run configurations do, so the log file
+`logs/order-service.log` lands there.
 
 <a id="persistence"></a>
 
@@ -383,17 +378,14 @@ whole service with a throwaway Postgres from Testcontainers, so the Flyway migra
 
 ## <span style="color:hsl(220,80%,62%)">9. 🛠️ <a name="h-09-gotchas-and-troubleshooting"><img src="images/icons/heading/README/09-gotchas-and-troubleshooting.svg" height="36" align="middle" alt="Gotchas and troubleshooting"></a></span>
 
-<img src="images/tables/README/gotchas-and-troubleshooting.webp" width="738" alt="Table: Gotchas and troubleshooting (No Docker Compose file found / … docker-compose.yaml does not exist, Bind for 0.0.0.0:5432 failed: port is already allocated, No host port mapping found / datasource not …)">
+<img src="images/tables/README/gotchas-and-troubleshooting.webp" width="860" alt="Table: Gotchas and troubleshooting (No Docker Compose file found / … docker-compose.yaml does not exist, Bind for 0.0.0.0:5432 failed: port is already allocated, No host port mapping found / datasource not …)">
 
 <details><summary>Table as text (to search, copy and use the links)</summary>
 
 <!-- title: Gotchas and troubleshooting -->
 | Symptom                                                                           | Cause                                                                                                                                            | Fix                                                                                                                      |
 |-----------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
-| `No Docker Compose file found` / `… docker-compose.yaml does not exist`           | Started with a working directory other than the repo root (e.g. the module, `$MODULE_WORKING_DIR$`)                                              | Set the run config's working directory to the project root, or override `spring.docker.compose.file=docker-compose.yaml` |
-| `Bind for 0.0.0.0:5432 failed: port is already allocated`                         | Another/stale container (often from a different Compose project) holds 5432                                                                      | `docker ps --filter publish=5432`, then `docker rm -f <id>`; or `docker compose down` in the directory that started it   |
-| `No host port mapping found` / datasource not configured                          | The compose service publishes no host port, so Boot can't build a JDBC URL                                                                       | Keep `ports: - "5432:5432"` in [docker-compose.yml](../docker-compose.yml)                                                |
-| Startup fails connecting to Docker                                                | Docker daemon not running                                                                                                                        | Start Docker; under `spring-boot:run`/IDE compose support aborts startup — the `POSTGRES_*` fallback only applies to `java -jar` |
+| `Connection to localhost:5432 refused` | PostgreSQL isn't running | `sudo systemctl start postgresql` |
 | `401` on `/api/**` or actuator                                                    | Missing/wrong Basic credentials, or `ACTUATOR_USER/PASSWORD` set differently in this process vs. the caller                                      | `curl -u admin:admin …`; keep the env vars identical across all modules                                                  |
 | `/with-user` returns `"user": null`                                               | `user-service` is down, not yet known to this service (up to a minute after it starts), or rejected the credentials                              | Look for `Could not fetch user …` in the log: the message says which it was                                                |
 | SBA Sessions view empty                                                           | Only Basic-auth traffic so far — Basic creates no session                                                                                        | Log in at https://localhost:8082/login, then search username `admin`                                                      |

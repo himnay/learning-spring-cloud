@@ -83,7 +83,7 @@ There is no way to add or change a user. Flyway inserts these five:
 |-----------------|--------------------------------------------------------------------------------------------------------------------------|
 | web             | `spring-boot-starter-webmvc`, `springdoc-openapi-starter-webmvc-ui`                                                      |
 | registry        | `spring-cloud-starter-netflix-eureka-client`                                                                             |
-| database        | `spring-boot-starter-data-jdbc`, `spring-boot-starter-flyway`, `flyway-database-postgresql`, `postgresql`, `spring-boot-docker-compose` (optional) |
+| database        | `spring-boot-starter-data-jdbc`, `spring-boot-starter-flyway`, `flyway-database-postgresql`, `postgresql` |
 | login           | `spring-boot-starter-security`                                                                                           |
 | operations      | `spring-boot-starter-actuator`, `spring-boot-starter-quartz`, `spring-boot-starter-opentelemetry`, `jolokia-support-springboot` |
 | tests           | `spring-boot-starter-webmvc-test`, `spring-boot-starter-security-test`, `spring-boot-testcontainers`, `testcontainers-postgresql` |
@@ -113,11 +113,10 @@ curl -u admin:admin http://localhost:8080/api/users                    # through
 curl -u admin:admin https://localhost:8082/api/orders/101/with-user    # through order-service
 ```
 
-### The database starts by itself
+### The database
 
-At startup, `spring-boot-docker-compose` runs [docker-compose.postgres.yml](../docker-compose.postgres.yml) and connects to the Postgres
-in it, on `localhost:5432` (schema `user_service`). Flyway then creates the table and inserts the rows above
-([migrations](src/main/resources/db/migration/)). With `java -jar`, start the container yourself; the
+The service connects to the PostgreSQL installed on your machine, on `localhost:5432` (schema `user_service`). Flyway creates the table and inserts the rows above
+([migrations](src/main/resources/db/migration/)). The
 [order-service README](../order-service/README.md#run) explains the details, which are the same here.
 
 <a id="eureka-registration"></a>

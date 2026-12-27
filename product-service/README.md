@@ -83,11 +83,10 @@ curl -u admin:admin -i https://localhost:8083/api/products/999         # 404
 curl -u admin:admin http://localhost:8080/api/products/201             # through the gateway
 ```
 
-### The database starts by itself
+### The database
 
-At startup, `spring-boot-docker-compose` runs [docker-compose.postgres.yml](../docker-compose.postgres.yml) and connects to the Postgres
-in it, on `localhost:5432` (schema `product_service`). Flyway then creates the table and inserts the rows above
-([migrations](src/main/resources/db/migration/)). With `java -jar`, start the container yourself; the
+The service connects to the PostgreSQL installed on your machine, on `localhost:5432` (schema `product_service`). Flyway creates the table and inserts the rows above
+([migrations](src/main/resources/db/migration/)). The
 [order-service README](../order-service/README.md#run) explains the details, which are the same here.
 
 ### Port 8083 is already in use
