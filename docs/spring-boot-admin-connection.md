@@ -19,12 +19,19 @@ example. The [admin-server README](../admin-server/README.md) explains the dashb
 
 ## <span style="color:hsl(66,80%,50%)">1. 🔎 <a name="h-01-where-is-the-service"><img src="images/icons/heading/spring-boot-admin-connection/01-where-is-the-service.svg" height="36" align="middle" alt="Where is the service?"></a></span>
 
+<img src="images/tables/spring-boot-admin-connection/where-is-the-service.webp" width="700" alt="Table: Where is the service? (A1, A2, A3, A4)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Where is the service? -->
 |    | Way                  | Who knows the address                           | Choose it when                         |
 |----|----------------------|-------------------------------------------------|----------------------------------------|
 | A1 | Eureka (used here)   | the registry; `admin-server` reads it           | there is a registry anyway             |
 | A2 | SBA client           | the service tells `admin-server` at startup     | there is no registry                   |
 | A3 | fixed list           | the configuration of `admin-server`             | the services hardly ever change        |
 | A4 | Kubernetes           | the Kubernetes API                              | everything runs in a cluster           |
+
+</details>
 
 ### A1. Eureka, the way this repo does it
 
@@ -53,6 +60,11 @@ management:
 
 If actuator isn't in its usual place, more metadata tells SBA where to look:
 
+<img src="images/tables/spring-boot-admin-connection/if-actuator-isn-t-in-its-usual-place-more-metadata.webp" width="700" alt="Table: If actuator isn't in its usual place, more metadata tells SBA where to look (management.port, management.context-path, management.address, management.scheme, health.path)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: If actuator isn't in its usual place, more metadata tells SBA where to look -->
 | Metadata key              | Set it when                                                                                           |
 |---------------------------|-------------------------------------------------------------------------------------------------------|
 | `management.port`         | actuator runs on its own `management.server.port` (Spring Cloud Netflix adds this one automatically)  |
@@ -60,6 +72,8 @@ If actuator isn't in its usual place, more metadata tells SBA where to look:
 | `management.address`      | actuator listens on a different host/IP than the app                                                  |
 | `management.scheme`       | actuator uses another scheme than the app (e.g. `https`)                                              |
 | `health.path`             | health isn't at `<context-path>/health`                                                               |
+
+</details>
 
 ### A2. The SBA client
 
@@ -122,6 +136,11 @@ the labels or annotations of the `Service`, from where Spring Cloud Kubernetes c
 
 ## <span style="color:hsl(0,80%,58%)">2. 🔐 <a name="h-02-how-does-sba-log-in"><img src="images/icons/heading/spring-boot-admin-connection/02-how-does-sba-log-in.svg" height="36" align="middle" alt="How does SBA log in?"></a></span>
 
+<img src="images/tables/spring-boot-admin-connection/how-does-sba-log-in.webp" width="860" alt="Table: How does SBA log in? (B1, B2, B3, B4, B5, B6, B7)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: How does SBA log in? -->
 | #  | Method                     | the service                                                                        | admin-server side                                                                                                                                   |
 |----|----------------------------|-------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
 | B1 | Basic, per-instance        | `httpBasic()` on actuator + metadata `user.name` / `user.password` (**used here**)  | `spring.boot.admin.instance-auth.enabled: true` (default)                                                                                           |
@@ -131,6 +150,8 @@ the labels or annotations of the `Service`, from where Spring Cloud Kubernetes c
 | B5 | Custom header / API key    | a filter that checks e.g. `X-Api-Key` on `/actuator/**`                             | a `ReactiveHttpHeadersProvider` (or `HttpHeadersProvider`) bean returning that header                                                               |
 | B6 | mutual TLS (**used here too**, on top of B1) | `server.ssl.client-auth: want` + `ClientCertificateSubjectFilter` allow-listing `CN=admin-server`; registered https | `spring.http.clients.ssl.bundle` with a key store (admin-server's `service-identity` bundle) |
 | B7 | network only (no auth)     | `permitAll()` on `/actuator/**`, ideally on an internal-only `management.server.port` | nothing                                                                                                                                      |
+
+</details>
 
 **B1, B2 and B3 are tried in that order:** first the metadata of the instance, then the entry for its service, then the
 default. The keys may also be spelled `user-name` / `user-password` or `username` / `userpassword`.

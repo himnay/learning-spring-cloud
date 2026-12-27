@@ -48,12 +48,19 @@ has the annotation `@EnableAdminServer`, and that is the whole dashboard. The re
 [security](#security). Because the SBA 4 server runs on WebFlux and Netty instead of Tomcat, all of it uses the reactive
 classes of Spring Security.
 
+<img src="images/tables/README/overview.webp" width="700" alt="Table: Overview (spring-boot-admin-starter-server, spring-cloud-starter-netflix-eureka-client, spring-boot-starter-security, spring-boot-starter-actuator, spring-boot-starter-quartz)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Overview -->
 | Dependency in [pom.xml](pom.xml)                | For                                                              |
 |-------------------------------------------------|------------------------------------------------------------------|
 | `spring-boot-admin-starter-server`              | the server and the UI                                            |
 | `spring-cloud-starter-netflix-eureka-client`    | finding the instances, and registering itself                    |
 | `spring-boot-starter-security`                  | the login                                                        |
 | `spring-boot-starter-actuator`, `spring-boot-starter-quartz` | its own endpoints, and a demo job for the Quartz page |
+
+</details>
 
 Spring Boot Admin 4.1.5 with Spring Boot 4.1.2 and Spring Cloud 2025.1.4 (as of 2026);
 [the parent sets the versions](../README.md#parent--bom-chain).
@@ -103,6 +110,11 @@ The defaults say 10 seconds and 1 minute, but in practice it takes twice as long
 is still within its **lifetime**, and with equal values the last result is always a few milliseconds too young
 ([measured](docs/sba-internals.md#sba-internals-4)). If you want the interval you set, make the lifetime a little shorter.
 
+<img src="images/tables/README/changing-the-rhythm.webp" width="860" alt="Table: Changing the rhythm (spring.boot.admin.monitor.status-interval, spring.boot.admin.monitor.status-lifetime, spring.boot.admin.monitor.status-max-backoff, spring.boot.admin.monitor.info-interval, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Changing the rhythm -->
 | Property                                       | Default | Meaning                                                                      |
 |------------------------------------------------|---------|------------------------------------------------------------------------------|
 | `spring.boot.admin.monitor.status-interval`    | 10 s    | How often SBA looks for instances to check; must be over 1 s                  |
@@ -113,6 +125,8 @@ is still within its **lifetime**, and with equal values the last result is alway
 | `spring.boot.admin.monitor.info-max-backoff`   | 10 min  | The same as `status-max-backoff`, for info                                   |
 | `spring.boot.admin.monitor.default-timeout`    | 10 s    | Per-request timeout; `monitor.timeout.<endpoint>` overrides one endpoint      |
 | `spring.boot.admin.monitor.default-retries`    | 0       | Retries per request; `monitor.retries.<endpoint>` overrides one endpoint      |
+
+</details>
 
 Those for the third are `spring.boot.admin.ui.poll-timer.*`
 ([list](docs/sba-ui-customization.md#ui-customization-2)). For example:
@@ -132,6 +146,10 @@ spring:
           threads: 5000
 ```
 
+<img src="images/tables/README/change-you-gain-you-pay.webp" width="700" alt="Table: Change, You gain, You pay (Longer status-interval, Shorter status-interval, Shorter timeout.health, Longer ui.poll-timer.*, Shorter fetch interval)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | Change                       | You gain                                                   | You pay                                                                                        |
 |------------------------------|------------------------------------------------------------|------------------------------------------------------------------------------------------------|
 | Longer `status-interval`     | Fewer `/actuator/health` calls, which run every indicator (`db`, `ordersCache`…) | DOWN/OFFLINE shows, and notifies, later ([Q10](#qa-sba-as-alerting))                     |
@@ -139,6 +157,8 @@ spring:
 | Shorter `timeout.health`     | Hung instances go OFFLINE sooner                           | A slow-but-alive DB indicator flips instances to OFFLINE                                        |
 | Longer `ui.poll-timer.*`     | Less load from open tabs                                   | Charts update less smoothly; cost only exists while someone has a view open                     |
 | Shorter fetch interval       | New instances appear sooner                                | More registry fetches from eureka-server (deltas, cheap)                                        |
+
+</details>
 
 **How long until a hanging instance is noticed?** With the defaults up to 30 seconds: it hangs right after a check, the
 next one starts 20 seconds later, and gives up after another 9 (one second less than the interval).
@@ -172,11 +192,18 @@ which a foreign site can't do.
 With a servlet application Spring does all of this by itself. On WebFlux three pieces are missing, and each of them
 breaks the login or the buttons:
 
+<img src="images/tables/README/the-csrf-token-needs-help-on-webflux.webp" width="700" alt="Table: The CSRF token needs help on WebFlux (csrfCookieWebFilter, CsrfControllerAdvice, ServerCsrfTokenRequestAttributeHandler)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: The CSRF token needs help on WebFlux -->
 | Piece                                                          | Without it                                                                     |
 |----------------------------------------------------------------|--------------------------------------------------------------------------------|
 | `csrfCookieWebFilter`                                          | nobody asks for the token, so the cookie `XSRF-TOKEN` is never written         |
 | [`CsrfControllerAdvice`](src/main/java/com/learning/discovery/admin/config/CsrfControllerAdvice.java) | the login page has no token in its form, and logging in gives `403` |
 | `ServerCsrfTokenRequestAttributeHandler`                       | Spring expects a masked token, but the UI sends the plain value of the cookie |
+
+</details>
 
 Two paths are exempt: `/actuator/**`, for programs, and `/instances/**`, where SBA clients would register themselves. The
 second one is wider than it has to be, as [Q8](#qa-csrf-exemption-scope) shows.
@@ -207,6 +234,11 @@ alternatives. For production, use OAuth2 client credentials, so that no password
 One shared user is enough for a demo, but not if you want to know who pressed *Shutdown*. The options, all in their
 reactive variant:
 
+<img src="images/tables/README/other-ways-to-log-in.webp" width="843" alt="Table: Other ways to log in (In-memory single user (current), Multiple in-memory users, Database users, LDAP / Active Directory, OAuth2 / OIDC login, SAML2, X.509 client certificates (mTLS), Remember-me)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Other ways to log in -->
 | Option                                | How on WebFlux                                                                                                                                                                          | Notes                                                                                                                                             |
 |---------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|
 | ***In-memory single user (current)*** | Boot's default from `spring.security.user.*`                                                                                                                                            | fine for a demo; one shared password, no per-person audit                                                                                         |
@@ -218,6 +250,8 @@ reactive variant:
 | X.509 client certificates (mTLS)      | `server.ssl.client-auth=need` + `http.x509(...)`                                                                                                                                        | good for machine access or locked-down admin networks; awkward in browsers                                                                        |
 | Remember-me                           | —                                                                                                                                                                                       | ***not on WebFlux*** (no reactive `rememberMe()`); use longer session timeouts or IdP SSO instead                                                 |
 
+</details>
+
 For production, choose OIDC. Single sign-on, a second factor and roles then come from the identity provider.
 
 <a id="https"></a>
@@ -227,11 +261,18 @@ For production, choose OIDC. Single sign-on, a second factor and roles then come
 The [root README](../README.md#https) explains the certificates. `admin-server` uses its own,
 `CN=admin-server,OU=learning-spring-cloud`, in three places:
 
+<img src="images/tables/README/https-and-mutual-tls.webp" width="700" alt="Table: HTTPS and mutual TLS (browser → dashboard, admin-server → registry, admin-server → each service)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: HTTPS and mutual TLS -->
 | Connection                          | Configured by                                                                                                                       |
 |-------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|
 | browser → dashboard                 | `server.ssl.bundle` in [application.yml](src/main/resources/application.yml)                                                        |
 | `admin-server` → registry           | [`EurekaClientTlsConfig`](src/main/java/com/learning/discovery/admin/config/EurekaClientTlsConfig.java)                               |
 | `admin-server` → each service       | `spring.http.clients.ssl.bundle` in `application.yml`                                                                               |
+
+</details>
 
 **One property is enough for the third,** because SBA builds its HTTP client from Spring Boot's `WebClient.Builder`, and
 Boot applies the bundle to it. Health checks and all pages of the UI go through that client.
@@ -287,6 +328,11 @@ mvn -pl admin-server verify      # needs neither Docker nor a registry
 whole server, with the Eureka client switched off in
 [application-test.yml](src/test/resources/application-test.yml):
 
+<img src="images/tables/README/tests.webp" width="860" alt="Table: Tests (healthEndpointReportsUpWithoutCredentials, uiRootWithoutLoginRedirectsToLoginPage, apiWithoutCredentialsIsUnauthorized, loginPageIsPublicAndCarriesCsrfToken, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Tests -->
 | Test                                              | What it checks                                                                                                                                                     |
 |---------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `healthEndpointReportsUpWithoutCredentials`       | `GET /actuator/health` without credentials → `200`, `status=UP` (permitAll)                                                                                        |
@@ -297,6 +343,8 @@ whole server, with the Eureka client switched off in
 | `formLoginWithoutCsrfTokenIsForbidden`            | POST `/login` with no token → `403`                                                                                                                                |
 | `quartzHeartbeatJobIsRegistered`                  | `GET /actuator/quartz/jobs/demo/heartbeatJob` → `200`, `name=heartbeatJob`                                                                                         |
 
+</details>
+
 **[`ClientCertificateSubjectFilterTests`](src/test/java/com/learning/discovery/admin/config/ClientCertificateSubjectFilterTests.java)**
 check who may call: an allowed certificate, a wrong one, and none.
 
@@ -304,6 +352,11 @@ check who may call: an allowed certificate, a wrong one, and none.
 
 ## <span style="color:hsl(46,80%,58%)">10. 🛠️ <a name="h-10-gotchas-and-troubleshooting"><img src="images/icons/heading/README/10-gotchas-and-troubleshooting.svg" height="36" align="middle" alt="Gotchas and troubleshooting"></a></span>
 
+<img src="images/tables/README/gotchas-and-troubleshooting.webp" width="671" alt="Table: Gotchas and troubleshooting (Dashboard is empty, Instance shows OFFLINE, Instance is DOWN with status 403, Instance is UP, but its pages show 401, ZIPKIN-SERVER is in Eureka but not here, Instance UP but many …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Gotchas and troubleshooting -->
 | Symptom                                               | Likely cause                                                                      | Fix                                                                                                                                                                                      |
 |-------------------------------------------------------|-----------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ***Dashboard is empty***                              | eureka-server not running or not reachable, or wrong credentials in `defaultZone` | start `eureka-server` first; check `ACTUATOR_USER`/`ACTUATOR_PASSWORD` match; wait ~30s for the registry fetch                                                                           |
@@ -320,6 +373,8 @@ check who may call: an allowed certificate, a wrong one, and none.
 | Restarted eureka-server, instances vanish             | registry is in-memory; clients re-register on their next heartbeat (~10s)         | ***restart order: eureka-server first***, then the services, then admin-server; or just wait                                                                                             |
 | "Restart" on admin-server itself drops the UI session | the context restarts, and so does the in-memory session store                     | log in again                                                                                                                                                                             |
 
+</details>
+
 <a id="qa"></a>
 
 ## <span style="color:hsl(0,80%,58%)">11. ❓ <a name="h-11-q-a"><img src="images/icons/heading/README/11-q-a.svg" height="36" align="middle" alt="Q&amp;A"></a></span>
@@ -331,20 +386,34 @@ check who may call: an allowed certificate, a wrong one, and none.
 - ***SBA polls.*** In this repo nothing is pushed to SBA at all.
 - Two separate steps:
 
+<img src="images/tables/README/two-separate-steps.webp" width="700" alt="Table: Two separate steps (Finding instances (registration), Status, info, metrics)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Two separate steps -->
 | Step                                 | Push or pull                                     | In this repo                                                               |
 |--------------------------------------|--------------------------------------------------|----------------------------------------------------------------------------|
 | **Finding instances** (registration) | either SBA-client **push** or **discovery pull** | **pull from Eureka** — services have no `spring-boot-admin-starter-client` |
 | **Status, info, metrics**            | **always pull** by the SBA server                | SBA calls each service's `/actuator/...`                                   |
 
+</details>
+
 - ***Discovery*** — admin-server is a Eureka client; each registry refresh (`registry-fetch-interval-seconds`, default
   30 s) adds new instances and drops removed ones.
 - ***What the server polls*** (as of SBA 4.1, 2026):
 
+<img src="images/tables/README/what-the-server-polls-as-of-sba-4-1-2026.webp" width="700" alt="Table: What the server polls (as of SBA 4.1, 2026) (Status (UP/DOWN/OFFLINE), Info panel, Request timeout)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: What the server polls (as of SBA 4.1, 2026) -->
 | What                     | Endpoint           | Default | Property                                    |
 |--------------------------|--------------------|---------|---------------------------------------------|
 | Status (UP/DOWN/OFFLINE) | `/actuator/health` | 10 s, in practice 20 s ([why](#polling)) | `spring.boot.admin.monitor.status-interval` |
 | Info panel               | `/actuator/info`   | 1 min, in practice 2 min | `spring.boot.admin.monitor.info-interval`   |
 | Request timeout          | —                  | 10 s    | `spring.boot.admin.monitor.default-timeout` |
+
+</details>
 
 - ***Failing instances are polled just as often*** — `status-max-backoff` is only about failures of the polling loop itself.
 - ***OFFLINE ≠ DOWN*** — OFFLINE: no answer from `/actuator/health` (process dead, network, TLS, timeout); DOWN: the app answered
@@ -362,12 +431,19 @@ check who may call: an allowed certificate, a wrong one, and none.
 
 - ***No — only with the static-list option.*** Four ways:
 
+<img src="images/tables/README/no-only-with-the-static-list-option-four-ways.webp" width="700" alt="Table: Four ways to find the instances (SBA client (spring-boot-admin-starter-client), Static list (SimpleDiscoveryClient), Other registry (Kubernetes, Consul, Zookeeper), Manual POST /instances)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Four ways to find the instances -->
 | Option                                              | Where configured                                               | List every instance?    | Fits                                                          |
 |-----------------------------------------------------|----------------------------------------------------------------|-------------------------|---------------------------------------------------------------|
 | **SBA client** (`spring-boot-admin-starter-client`) | each app: `spring.boot.admin.client.url`                       | no — apps self-register | plain VMs, no registry, apps change often                     |
 | **Static list** (`SimpleDiscoveryClient`)           | SBA server: `spring.cloud.discovery.client.simple.instances.*` | **yes**, by hand        | 2–3 fixed hosts                                               |
 | **Other registry** (Kubernetes, Consul, Zookeeper)  | SBA server: matching Spring Cloud discovery starter            | no                      | Kubernetes (needs RBAC to list services/pods/endpoints)       |
 | **Manual** `POST /instances`                        | SBA REST API (script/CI)                                       | per call                | one-off or non-Spring apps with actuator-compatible endpoints |
+
+</details>
 
 The configuration for each option is in
 [Ways for Spring Boot Admin to call a service](../docs/spring-boot-admin-connection.md).
@@ -384,11 +460,18 @@ The configuration for each option is in
 
 - ***Only the registration is pushed, and only with the SBA client. Monitoring is still pulled.***
 
+<img src="images/tables/README/q-a.webp" width="700" alt="Table: Q&amp;A (&quot;I exist, here's my URL&quot;, Health / status, Info, metrics, logfile, heap dump, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Q&A -->
 | Step                                 | With Eureka (this repo)                     | Without Eureka, SBA client                                  |
 |--------------------------------------|---------------------------------------------|-------------------------------------------------------------|
 | "I exist, here's my URL"             | SBA **pulls** the list from Eureka          | client **pushes** `POST /instances` at startup + every 10 s |
 | Health / status                      | SBA **pulls** `/actuator/health` every 20 s | SBA **pulls** `/actuator/health` every 20 s                 |
 | Info, metrics, logfile, heap dump, … | SBA **pulls** `/actuator/*`                 | SBA **pulls** `/actuator/*`                                 |
+
+</details>
 
 ```text
 client ── POST /instances {name, healthUrl, managementUrl, metadata} ──▶ SBA      (push: registration only)
@@ -405,12 +488,18 @@ client ◀── GET /actuator/health, /info, /metrics … ───────
 
 - ***Partly — Eureka replaces only the discovery calls, not health polling.*** SBA still calls every instance itself.
 
+<img src="images/tables/README/traffic-n-instances-sba-client-push-eureka-discove.webp" width="700" alt="Table: Traffic (N instances), SBA client (push), Eureka discovery (this repo) (Discovery / registration, Health polling, Info polling, UI views (metrics, logfile…))">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | Traffic (N instances)        | SBA client (push)                         | Eureka discovery (this repo)                                      |
 |------------------------------|-------------------------------------------|-------------------------------------------------------------------|
 | Discovery / registration     | **N** `POST /instances` to SBA every 10 s | **1** registry fetch from Eureka every 30 s (delta, only changes) |
 | Health polling               | **N** `GET /actuator/health` every 20 s   | **N** `GET /actuator/health` every 20 s (same)                    |
 | Info polling                 | N every 2 min                             | N every 2 min (same)                                              |
 | UI views (metrics, logfile…) | on demand, per instance                   | on demand, per instance (same)                                    |
+
+</details>
 
 - ***Why SBA doesn't just use Eureka's status*** — a Eureka heartbeat only proves the process is alive; SBA's status is
   `/actuator/health`, the aggregate of all health indicators (e.g. order-service's `db` and `ordersCache`), so it shows
@@ -434,6 +523,11 @@ client ◀── GET /actuator/health, /info, /metrics … ───────
 
 What each service needs (already in place):
 
+<img src="images/tables/README/what-each-service-needs-already-in-place.webp" width="700" alt="Table: What each service needs (already in place) (Eureka client, Actuator exposed, Reachable address, Credentials for SBA, Optional: tags)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: What each service needs (already in place) -->
 | Need                | Config                                       | Why                                    |
 |---------------------|----------------------------------------------|----------------------------------------|
 | Eureka client       | `spring-cloud-starter-netflix-eureka-client` | to appear in the registry SBA reads    |
@@ -442,10 +536,17 @@ What each service needs (already in place):
 | Credentials for SBA | `metadata-map.user.name` / `user.password`   | actuator is secured                    |
 | Optional: tags      | `metadata-map.tags.*`                        | badges in SBA                          |
 
+</details>
+
 If actuator has a port or path of its own, [more metadata keys](../docs/spring-boot-admin-connection.md#where) tell SBA.
 
 SBA client vs Eureka only:
 
+<img src="images/tables/README/sba-client-vs-eureka-only.webp" width="700" alt="Table: SBA client vs Eureka only (Extra dependency in every service, Services need SBA's URL and credentials, New instance appears in SBA, Shutdown removal, Works without a registry, Non-Spring apps)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: SBA client vs Eureka only -->
 |                                         | SBA client                                      | Eureka only                                                                      |
 |-----------------------------------------|-------------------------------------------------|----------------------------------------------------------------------------------|
 | Extra dependency in every service       | yes                                             | **no**                                                                           |
@@ -454,6 +555,8 @@ SBA client vs Eureka only:
 | Shutdown removal                        | immediate DELETE (if auto-deregistration is on) | immediate on clean shutdown (Eureka cancel), else after lease expiry (~60–90 s here) |
 | Works without a registry                | yes                                             | no                                                                               |
 | Non-Spring apps                         | possible (`POST /instances`)                    | only if they register with Eureka and expose actuator-style endpoints            |
+
+</details>
 
 - ***Only what's in Eureka shows up*** — a batch job or non-Spring app that doesn't register is invisible to SBA.
 - ***Up to ~30 s lag for new instances*** — shorten with `eureka.client.registry-fetch-interval-seconds: 10` on
@@ -470,10 +573,16 @@ SBA client vs Eureka only:
 - ***They switch on two actuator endpoints.*** Since Boot 2.2 neither repository is auto-configured; the endpoint exists
   only when a bean of that type is present.
 
+<img src="images/tables/README/bean-endpoint-sba-view-what-is-stored-kept.webp" width="1000" alt="Table: Bean, Endpoint, SBA view, What is stored, Kept (AuditEventRepository (InMemoryAuditEventRepository), HttpExchangeRepository (InMemoryHttpExchangeRepository))">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | Bean                                                        | Endpoint                  | SBA view       | What is stored                                                                                  | Kept               |
 |-------------------------------------------------------------|---------------------------|----------------|-------------------------------------------------------------------------------------------------|--------------------|
 | `AuditEventRepository` (`InMemoryAuditEventRepository`)     | `/actuator/auditevents`   | Audit Log      | `AUTHENTICATION_SUCCESS` / `AUTHENTICATION_FAILURE` for UI and Basic logins ([login audit](#login-audit)) | last 1000 events   |
 | `HttpExchangeRepository` (`InMemoryHttpExchangeRepository`) | `/actuator/httpexchanges` | HTTP Exchanges | method, URI, status, time taken, headers, recorded by `HttpExchangesWebFilter` (WebFlux)        | last 100 exchanges |
+
+</details>
 
 - ***Audit events need two parts*** — the repository stores them, but on WebFlux nothing publishes login events until
   `SecurityConfig.auditing(...)` wraps the authentication manager.
@@ -488,10 +597,16 @@ SBA client vs Eureka only:
 - ***Yes — they are two independent security paths.*** Keep the UI login as it is and swap only the outbound
   credentials from Basic to a bearer token.
 
+<img src="images/tables/README/path-secured-by-today.webp" width="700" alt="Table: Path, Secured by, Today (Browser → SBA UI (:8084), SBA → each service's /actuator/**)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | Path                                 | Secured by                                                       | Today                                                         |
 |--------------------------------------|------------------------------------------------------------------|---------------------------------------------------------------|
 | Browser → SBA UI (`:8084`)           | admin-server's own `SecurityWebFilterChain` (`SecurityConfig`)   | form/Basic login with `spring.security.user` ([Security](#security)) |
 | SBA → each service's `/actuator/**`  | SBA's outbound WebClient (`instance-auth`, `BasicAuthHttpHeaderProvider`) | Basic, from Eureka metadata `user.name` / `user.password`     |
+
+</details>
 
 admin-server side:
 
@@ -578,11 +693,18 @@ logged-in SBA session, and how narrow should the exemption be?**
   admin-server, or update its env.
 - ***Narrow it to what the SBA reference config shows*** (as of SBA 4.x, 2026):
 
+<img src="images/tables/README/narrow-it-to-what-the-sba-reference-config-shows-a.webp" width="700" alt="Table: Narrow it to what the SBA reference config shows (as of SBA 4.x, 2026) (POST /instances, DELETE /instances/*, /actuator/**)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Narrow it to what the SBA reference config shows (as of SBA 4.x, 2026) -->
 | Exempt                       | Why                                               |
 |------------------------------|---------------------------------------------------|
 | `POST /instances`            | SBA client self-registration (not used here)      |
 | `DELETE /instances/*`        | SBA client deregistration (one path segment only) |
 | `/actuator/**`               | machine callers of admin-server's own actuator    |
+
+</details>
 
 - ***The UI doesn't need the wider rule.*** The `XSRF-TOKEN` cookie plus the plain (non-XOR) request handler
   ([CSRF](#csrf)) let the SBA app send `X-XSRF-TOKEN` on proxied POSTs. After narrowing, check that changing a
@@ -617,6 +739,11 @@ and the data?**
   not just an ops action.
 - ***Production practice***:
 
+<img src="images/tables/README/production-practice.webp" width="700" alt="Table: Production practice (Don't expose heapdump in prod; take dumps with jcmd  GC.heap_dump under a break-glass procedure, Take the instance out of rotation first (Eureka OUT_OF_SERVICE), then dump, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Production practice -->
 | Do                                                                          | Instead of                       |
 |-----------------------------------------------------------------------------|----------------------------------|
 | Don't expose `heapdump` in prod; take dumps with `jcmd <pid> GC.heap_dump` under a break-glass procedure | a button anyone logged in can press |
@@ -624,6 +751,8 @@ and the data?**
 | `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=<encrypted volume>`        | trying to catch an OOM by hand  |
 | `?live=false` when you need the garbage too, or want to skip the forced GC   | the default full GC              |
 | Class histogram (`jcmd <pid> GC.class_histogram`) for a first look           | a full dump for "what's big?"    |
+
+</details>
 
 <a id="qa-sba-as-alerting"></a>
 
@@ -647,12 +776,19 @@ and the data?**
   ([Q1](#qa-sba-poll-or-push)).
 - ***Better split***:
 
+<img src="images/tables/README/better-split.webp" width="700" alt="Table: Better split (Paging, Outside-in check, &quot;Is SBA itself alive?&quot;, Drill-down after a page)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Better split -->
 | Job                     | Tool                                                                                      |
 |-------------------------|-------------------------------------------------------------------------------------------|
 | Paging                  | metrics (e.g. a Prometheus registry, not in these poms yet) + alert rules on error rate / latency SLO burn |
 | Outside-in check        | a synthetic probe through the gateway, run from outside the cluster                       |
 | "Is SBA itself alive?"  | the paging system probes admin-server like any other target                               |
 | Drill-down after a page | SBA: env, loggers, threads, Quartz, logfile                                               |
+
+</details>
 
 - ***If SBA does notify*** — wrap the notifier in a reminding notifier for unresolved states and a filtering
   notifier for maintenance windows, and route OFFLINE to a lower severity than DOWN.
@@ -668,6 +804,11 @@ fast".
 
 - ***What happens to each piece of state***:
 
+<img src="images/tables/README/what-happens-to-each-piece-of-state.webp" width="860" alt="Table: What happens to each piece of state (UI login session, CSRF token, Status history / event store, Notifications, Audit log, HTTP exchanges, Quartz HeartbeatJob)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: What happens to each piece of state -->
 | State                         | Where it lives here                                          | With 2 instances behind round-robin                                       | Fix                                                                     |
 |-------------------------------|--------------------------------------------------------------|---------------------------------------------------------------------------|-------------------------------------------------------------------------|
 | UI login session              | WebFlux in-memory `WebSession`                               | every other request lands on the instance that doesn't know you → back to `/login` | sticky sessions, or Spring Session on Redis (it has a reactive store) |
@@ -676,6 +817,8 @@ fast".
 | Notifications                 | none today                                                   | once added, ***each instance sends every alert*** → duplicates            | Hazelcast mode also keeps a "sent notifications" map to de-duplicate (check property names for your SBA version) |
 | Audit log, HTTP exchanges     | `InMemory*Repository` ([Q6](#qa-actuator-repositories))      | split across nodes; who logged in where depends on the LB                 | ship audit events to a central store                                     |
 | Quartz `HeartbeatJob`         | in-memory job store                                          | runs on both                                                              | harmless here; for real jobs, a clustered JDBC job store                 |
+
+</details>
 
 - ***Load on the services doubles*** — polling isn't split between nodes out of the box, so plan for 2 × N health
   GETs every 20 s. That is negligible at 10 instances. At thousands of instances, raise `status-interval` instead.
@@ -703,12 +846,19 @@ a health response inside its timeout.
   not the network.
 - ***Hypotheses, most likely first***:
 
+<img src="images/tables/README/hypotheses-most-likely-first.webp" width="860" alt="Table: Hypotheses, most likely first (1, 2, 3, 4)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Hypotheses, most likely first -->
 | # | Hypothesis | Why it fits | Check |
 |---|------------|-------------|-------|
 | 1 | `/actuator/health` is slow because the `db` indicator waits on Postgres or on an exhausted Hikari pool | health aggregates `db` (and `show-details: always`). OFFLINE = no answer within SBA's timeout (`spring.boot.admin.monitor.default-timeout`). Cached `GET /api/orders/{id}` keeps working, so the gateway looks fine | `curl -w '%{time_total}' -u admin:admin <instance>/actuator/health` from the admin-server host; Hikari `hikaricp.connections.pending` |
 | 2 | Registered address unreachable from SBA | `prefer-ip-address: true` registers an IP. After a Docker network change or VPN reconnect, the IP may still route for the client's own heartbeats but not from SBA | `curl` the exact `healthCheckUrl` from `GET /eureka/apps/ORDER-SERVICE` on the SBA host |
 | 3 | admin-server itself is stalled | a long GC pause or a blocked Netty event loop delays every poll | admin-server `jvm.gc.pause`, threaddump: `reactor-http-nio-*` threads in BLOCKED/WAITING |
 | 4 | Credentials rotated | ***ruled out for status***: health is public here, so wrong credentials break other views with 401 but don't cause OFFLINE | — |
+
+</details>
 
 - ***Why the gateway doesn't notice #1*** — the gateway checks nothing. It routes on Eureka status, and Eureka
   doesn't use actuator health unless `eureka.client.healthcheck.enabled: true` (not set here). That's why the

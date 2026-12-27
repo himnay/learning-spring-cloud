@@ -40,12 +40,19 @@ A gateway is a list of **routes**. Each route has a predicate (does this request
 filters that change the request on its way. These are the routes in
 [application.yml](src/main/resources/application.yml):
 
+<img src="images/tables/README/overview.webp" width="700" alt="Table: Overview (/api/users/**, /api/orders/**, /api/products/**, /api-docs/{service})">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Overview -->
 | Requests for           | go to                               | Filter                                                                                                   |
 |------------------------|-------------------------------------|----------------------------------------------------------------------------------------------------------|
 | `/api/users/**`        | `lb://USER-SERVICE`                 | none, the path stays the same                                                                            |
 | `/api/orders/**`       | `lb://ORDER-SERVICE`                | none                                                                                                     |
 | `/api/products/**`     | `lb://PRODUCT-SERVICE`              | none                                                                                                     |
 | `/api-docs/{service}`  | the service with that name          | `SetPath=/v3/api-docs`: the service's own API description ([Q2](#qa-route-vs-handler-precedence))         |
+
+</details>
 
 `lb://` stands for "load-balanced". What follows it is a name in the Eureka registry, so there is no host or port in
 the whole file. `GET /actuator/gateway/routes` prints the routes of the running gateway.
@@ -59,6 +66,10 @@ that the security, test and actuator classes are the reactive ones.
 
 <details><summary>Dependencies (as of 2026)</summary>
 
+<img src="images/tables/README/for-dependency-in-pom-xml-version.webp" width="700" alt="Table: For, Dependency in pom.xml, Version (gateway, registry and load balancer, combined Swagger UI, login, actuator, Quartz, tracing, tests)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | For                | Dependency in [pom.xml](pom.xml)                                                              | Version                          |
 |--------------------|-----------------------------------------------------------------------------------------------|----------------------------------|
 | gateway            | `spring-cloud-starter-gateway-server-webflux`                                                 | Spring Cloud 2025.1.4 (5.0.4)    |
@@ -66,6 +77,8 @@ that the security, test and actuator classes are the reactive ones.
 | combined Swagger UI | `springdoc-openapi-starter-webflux-ui`                                                       | springdoc 3.2.0                  |
 | login, actuator, Quartz, tracing | the `security`, `actuator`, `quartz` and `opentelemetry` starters               | Spring Boot 4.1.2                |
 | tests              | `spring-boot-starter-test`, `spring-boot-webtestclient`, `spring-boot-starter-security-test`  | Spring Boot 4.1.2                |
+
+</details>
 
 </details>
 
@@ -98,12 +111,19 @@ client ─► gateway-service :8080
 
 ### What the Eureka client does, and when it uses the network
 
+<img src="images/tables/README/what-the-eureka-client-does-and-when-it-uses-the-n.webp" width="700" alt="Table: What the Eureka client does, and when it uses the network (register GATEWAY-SERVICE, heartbeat, fetch the registry, first all of it, then the changes, answer &quot;which instances does USER-SERVICE have?&quot;)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: What the Eureka client does, and when it uses the network -->
 | Job                                                         | When                                    | Calls `eureka-server`? |
 |-------------------------------------------------------------|-----------------------------------------|------------------------|
 | register `GATEWAY-SERVICE`                                  | at startup                              | yes                    |
 | heartbeat                                                   | every 10 s                              | yes                    |
 | fetch the registry, first all of it, then the changes       | at startup, then every 30 s             | yes                    |
 | **answer "which instances does `USER-SERVICE` have?"**      | for requests, at most every 35 s        | **no, local copy**     |
+
+</details>
 
 The answer contains only instances with status `UP`. Two things follow from that. Marking an instance `OUT_OF_SERVICE`
 takes it out of rotation, which a [rolling deployment](../README.md#faq-zero-error-rolling-deploy) can use. And an
@@ -130,12 +150,19 @@ app:
       product-service: least-in-flight   # or: weighted
 ```
 
+<img src="images/tables/README/a-load-balancing-strategy-per-service.webp" width="700" alt="Table: A load-balancing strategy per service (round-robin, random, least-in-flight, weighted)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: A load-balancing strategy per service -->
 | Value             | How it picks                                                                                    | Good when                                                                 |
 |-------------------|-------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
 | `round-robin`     | the instances in turn; also used for a service that isn't listed                                | instances and requests are all about the same size                        |
 | `random`          | any instance                                                                                    | the same, with many gateways: they can't fall into step with each other   |
 | `least-in-flight` | the one with the fewest requests this gateway is still waiting for; ties are taken in turn      | some requests or instances are slow, because a slow one collects requests and is then avoided |
 | `weighted`        | by the `weight` each instance publishes; weights 3 and 1 give A A B A                           | instances have different sizes, or a new version should get a small share |
+
+</details>
 
 The first two come with Spring Cloud. The other two are written here:
 [`LeastInFlightLoadBalancer`](src/main/java/com/learning/discovery/gateway/loadbalancer/LeastInFlightLoadBalancer.java)
@@ -276,6 +303,11 @@ routes***, and a ***handler that runs a sorted chain of filters***. The last fil
 
 ### 7.1 Package map
 
+<img src="images/tables/README/package-map.webp" width="708" alt="Table: Package map (route, config, handler, handler.predicate, filter, filter.factory, filter.headers, discovery, actuate, support)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Package map -->
 | Package (`org.springframework.cloud.gateway`) | Key types | Job |
 |---|---|---|
 | `route` | `Route` (id, uri, order, `AsyncPredicate`, filters, metadata), `RouteDefinition`, `RouteLocator`, `RouteDefinitionRouteLocator`, `CachingRouteLocator`, `CompositeRouteDefinitionLocator`, `CachingRouteDefinitionLocator` | where routes come from and how definitions become runtime routes |
@@ -288,6 +320,8 @@ routes***, and a ***handler that runs a sorted chain of filters***. The last fil
 | `discovery` | `DiscoveryClientRouteDefinitionLocator` | optional "one route per registered service" (not enabled here) |
 | `actuate` | `GatewayControllerEndpoint` (`/actuator/gateway/routes`, `/refresh`, …) | inspect and change routes at runtime |
 | `support` | `ServerWebExchangeUtils` (exchange attribute keys), `DelegatingServiceInstance` | the shared state between filters |
+
+</details>
 
 <a id="gateway-internals-2"></a>
 
@@ -328,6 +362,11 @@ near the front and still acts last, because it waits for the rest of the chain:
 
 ### 7.4 Global filters and their order
 
+<img src="images/tables/README/global-filters-and-their-order.webp" width="860" alt="Table: Global filters and their order (HIGHEST_PRECEDENCE, HIGHEST_PRECEDENCE + 1000, -1, 0, 0, 10000, 10150, 10151, 10151, LOWEST_PRECEDENCE − 1, LOWEST_PRECEDENCE)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Global filters and their order -->
 | Order | Global filter | Role |
 |---|---|---|
 | `HIGHEST_PRECEDENCE` | `RemoveCachedBodyFilter` | releases a body cached by an earlier filter |
@@ -342,12 +381,19 @@ near the front and still acts last, because it waits for the rest of the chain:
 | `LOWEST_PRECEDENCE − 1` | `WebsocketRoutingFilter` | `ws://` / `wss://` proxying |
 | `LOWEST_PRECEDENCE` | `NettyRoutingFilter`, `ForwardRoutingFilter` | the actual HTTP call / in-process forward |
 
+</details>
+
 A custom `GlobalFilter` ordered below `10150` sees `lb://…`; above it, the resolved instance URL.
 
 <a id="gateway-internals-5"></a>
 
 ### 7.5 Design patterns and principles in Spring Cloud Gateway
 
+<img src="images/tables/README/design-patterns-and-principles-in-spring-cloud-gat.webp" width="743" alt="Table: Design patterns and principles in Spring Cloud Gateway (Chain of Responsibility (pipeline), Adapter, Factory (named, config-driven), Composite predicates (Specification), Strategy, Composite, Decorator / …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Design patterns and principles in Spring Cloud Gateway -->
 | Pattern / principle | Where | What it buys |
 |---|---|---|
 | ***Chain of Responsibility (pipeline)*** | `GatewayFilterChain` / `DefaultGatewayFilterChain` with sorted `GatewayFilter`s | every cross-cutting concern (auth headers, rewrite, LB, retry, proxy) is one link |
@@ -362,6 +408,8 @@ A custom `GlobalFilter` ordered below `10150` sees `lb://…`; above it, the res
 | ***Reverse proxy / gateway*** | `NettyRoutingFilter` + `HttpHeadersFilter`s | single entry point, header hygiene, TLS termination point for the backends |
 | ***Non-blocking I/O, event loop*** | WebFlux + Reactor Netty end to end | thousands of concurrent proxied requests on a few threads — which is also why one blocking call in a filter stalls everything ([Q3](#qa-blocking-in-filter)) |
 
+</details>
+
 <a id="tests"></a>
 
 ## <span style="color:hsl(0,80%,58%)">8. 🧪 <a name="h-08-tests"><img src="images/icons/heading/README/08-tests.svg" height="36" align="middle" alt="Tests"></a></span>
@@ -373,6 +421,11 @@ mvn -pl gateway-service verify
 [GatewayServiceApplicationIT](src/test/java/com/learning/discovery/gateway/GatewayServiceApplicationIT.java) starts the
 whole gateway on a random port, with the Eureka client switched off:
 
+<img src="images/tables/README/tests.webp" width="860" alt="Table: Tests (healthEndpointReportsUpWithoutCredentials, protectedPathWithoutCredentialsIsUnauthorized, protectedPathWithCredentialsIsAllowedAndAudited, quartzHeartbeatJobIsRegistered, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Tests -->
 | Test                                              | Checks                                                                                                                                                                   |
 |---------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `healthEndpointReportsUpWithoutCredentials`       | `GET /actuator/health` with no auth → 200, `$.status == "UP"` (permitAll works)                                                                                          |
@@ -381,14 +434,23 @@ whole gateway on a random port, with the Eureka client switched off:
 | `quartzHeartbeatJobIsRegistered`                  | `GET /actuator/quartz/jobs/demo/heartbeatJob` → 200, `$.name == "heartbeatJob"`                                                                                          |
 | `aggregatedSwaggerUiListsTheServiceSpecs`         | `/swagger-ui.html` → 3xx; `/v3/api-docs/swagger-config` lists 3 `urls`, `order-service` → `/api-docs/order-service`                                                       |
 
+</details>
+
 The load-balancing strategies of [section 3](#lb-strategies) have tests of their own:
 
+<img src="images/tables/README/the-load-balancing-strategies-of-section-3-have-te.webp" width="700" alt="Table: The load-balancing strategies of section 3 have tests of their own (LoadBalancerStrategyIT, LeastInFlightLoadBalancerTest, WeightedLoadBalancerTest, InFlightTrackingFilterTest)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: The load-balancing strategies of section 3 have tests of their own -->
 | Test class | Checks |
 |---|---|
 | `LoadBalancerStrategyIT` | each service ID gets the balancer named in `app.loadbalancer.strategies`; unlisted → round robin |
 | `LeastInFlightLoadBalancerTest` | fewest in flight wins, ties in turn, empty list → empty response |
 | `WeightedLoadBalancerTest` | 3:1 weights give A A B A; equal weights act as round robin; bad weights count as 1 |
 | `InFlightTrackingFilterTest` | count goes up while a request is open and back down on success, error and client disconnect |
+
+</details>
 
 **Not covered:** a real request through an `lb://` route, because that needs a registered backend. The commands in
 [section 4](#run-and-credentials) check it by hand.
@@ -397,6 +459,11 @@ The load-balancing strategies of [section 3](#lb-strategies) have tests of their
 
 ## <span style="color:hsl(306,80%,58%)">9. ⚠️ <a name="h-09-gotchas"><img src="images/icons/heading/README/09-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
 
+<img src="images/tables/README/gotchas.webp" width="860" alt="Table: Gotchas (503 Service Unavailable on /api/**, 500 Internal Server Error, Connection refused in the log, 401, although the password is right for the gateway, the gateway doesn't appear in the registry, 401 in …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Gotchas -->
 | You see                                              | Why                                                                                                     | What to do                                                                       |
 |------------------------------------------------------|---------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
 | `503 Service Unavailable` on `/api/**`               | no instance has that name: the service isn't started, or not in the gateway's copy yet                  | check https://localhost:8761, wait up to a minute, try again                     |
@@ -405,6 +472,8 @@ The load-balancing strategies of [section 3](#lb-strategies) have tests of their
 | the gateway doesn't appear in the registry, `401` in its log | the same, between the gateway and `eureka-server`                                               | the same                                                                         |
 | a renamed service is no longer found                 | `spring.application.name` is the name in the registry, and the route still has the old one              | change the route too                                                             |
 | routes copied from an older example do nothing       | the prefix is now `spring.cloud.gateway.server.webflux.routes`; it was `spring.cloud.gateway.routes` before 2025 (as of 2026) | use the new prefix                                          |
+
+</details>
 
 **Servlet libraries don't belong here.** `spring-boot-starter-web`, `HttpSecurity` and Jolokia are for the servlet
 stack, and adding the starter would conflict with the gateway's own server. The module also has no Lombok, unlike the
@@ -433,6 +502,11 @@ holding the credentials do to the route table, and why is that worse than on a b
     authorised caller redirect traffic — that's a feature, not a bug.
 - ***Hardening*** (beyond the shared-credential problem in the root [FAQ 12.10](../README.md#faq-shared-credentials-blast-radius)):
 
+<img src="images/tables/README/hardening-beyond-the-shared-credential-problem-in.webp" width="700" alt="Table: Hardening (beyond the shared-credential problem in the root FAQ 12.10) (Restrict writes, Remove runtime config edit, Separate management plane, Routes as code, Egress allowlist)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Hardening (beyond the shared-credential problem in the root FAQ 12.10) -->
 | Control                    | How                                                                                                    |
 |----------------------------|--------------------------------------------------------------------------------------------------------|
 | Restrict writes            | `POST`/`DELETE` on `/actuator/gateway/**` need a separate admin role (method-based security matcher), or don't expose `gateway` in prod |
@@ -440,6 +514,8 @@ holding the credentials do to the route table, and why is that worse than on a b
 | Separate management plane  | `management.server.port` bound to an internal interface; not reachable through the public listener     |
 | Routes as code             | routes only from versioned config; diff `GET /actuator/gateway/routes` against Git in a periodic check |
 | Egress allowlist           | network policy so the gateway can only reach backend subnets — limits SSRF even if a route is injected |
+
+</details>
 
 - ***Detect*** — audit events for every actuator POST (the `auditing` manager already records who authenticated),
   alerts on route count changes, and egress to unexpected hosts.
@@ -570,12 +646,19 @@ routes; a gateway-only canary leaks, because `order-service` reaches `user-servi
 - ***Option C: header-based routing for testers first*** — route `X-Canary: true` to v2 (gateway predicate +
   propagate the header to `UserClient`), then switch to percentage.
 
+<img src="images/tables/README/q-a.webp" width="700" alt="Table: Q&amp;A (Covers service calls, Stickiness, Change the split, Effort)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Q&A -->
 | Concern              | A. Weight predicate         | B. Metadata-aware LB                       |
 |----------------------|-----------------------------|--------------------------------------------|
 | Covers service calls | no — gateway traffic only   | yes — every `@LoadBalanced` caller         |
 | Stickiness           | random per request          | hash on user ID → same user, same version  |
 | Change the split     | edit routes + `refresh`     | config property read by the supplier       |
 | Effort               | config only                 | code in each calling module                |
+
+</details>
 
 - ***Stickiness matters*** — random per-request splits make one user flip between v1 and v2 within a page; hash on a
   stable key (user ID, `client_id`) so a user's experience and error reports are consistent.
@@ -599,6 +682,10 @@ routes; a gateway-only canary leaks, because `order-service` reaches `user-servi
   defaults.
 - ***Drawbacks***
 
+<img src="images/tables/README/drawback-what-it-means-in-this-module.webp" width="860" alt="Table: #, Drawback, What it means in this module (1, 2, 3, 4, 5, 6, 7, 8, 9)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | # | Drawback | What it means in this module |
 |---|---|---|
 | 1 | ***Blind algorithms*** — only round robin and random are built in | An instance stuck on slow Postgres queries still gets every Nth request. That's why this module brings its own `least-in-flight` for `PRODUCT-SERVICE`; the other two services still have the drawback |
@@ -610,6 +697,8 @@ routes; a gateway-only canary leaks, because `order-service` reaches `user-servi
 | 7 | ***Health checks multiply*** | The optional `health-check` filter makes ***every*** gateway instance probe ***every*** backend instance (`interval` default 25 s): callers × instances requests to `/actuator/health` |
 | 8 | ***Java-only library*** | Every caller configures it separately (`order-service` has its own `@LoadBalanced` client, [root FAQ](../README.md#faq-order-calls-user)); a non-Java client can't use it. A mesh or server-side LB does it once for everyone |
 | 9 | ***Long-lived connections*** | HTTP/2 or WebSocket connections are balanced once, at connect time — later requests on that connection don't rebalance |
+
+</details>
 
 - ***When it's still the right choice*** — no extra network hop or proxy to run, and it works anywhere Eureka works.
   On Kubernetes the cluster's `Service` already balances, so this layer usually adds little ([root FAQ: Kubernetes](../README.md#faq-migrate-to-kubernetes)).
@@ -635,6 +724,10 @@ routes; a gateway-only canary leaks, because `order-service` reaches `user-servi
 - ***Two layers*** — an ***algorithm*** picks one instance; ***instance-list filters*** first narrow down which
   instances the algorithm can pick from. Names below checked against `spring-cloud-loadbalancer` 5.0.4 (as of 2026).
 
+<img src="images/tables/README/layer-strategy-what-it-does-how-to-enable.webp" width="934" alt="Table: Layer, Strategy, What it does, How to enable (Algorithm, Algorithm, Algorithm, Filter, Filter, Filter, Filter, Filter, Filter, Filter, Filter, Filter)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | Layer | Strategy | What it does | How to enable |
 |---|---|---|---|
 | Algorithm | `RoundRobinLoadBalancer` ***(default, used here for `USER-SERVICE`)*** | Cycles through instances, one counter per gateway instance | nothing |
@@ -649,6 +742,8 @@ routes; a gateway-only canary leaks, because `order-service` reaches `user-servi
 | Filter | `subset` | Each caller uses only a deterministic subset of instances (`subset.size`, default 100) — fewer connections in big fleets | `configurations=subset` |
 | Filter | `api-version` | Pick instances that serve the requested API version (Spring Framework 7 API versioning) | `configurations=api-version` |
 | Filter | Hint-based | Route by a hint header (`X-SC-LB-Hint`) matched to a `hint` in instance metadata | custom supplier built with `ServiceInstanceListSupplier.builder()...withHints()` |
+
+</details>
 
 - ***Switch the whole gateway*** — one property in `application.yml`:
 

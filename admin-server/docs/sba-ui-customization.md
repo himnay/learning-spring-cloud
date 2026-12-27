@@ -3,12 +3,19 @@
 You can change the title, logo and colours of the dashboard, add links, and even add pages of your own, without touching
 the source of Spring Boot Admin (SBA). There are four ways to do it. Take the first one that does the job:
 
+<img src="images/tables/sba-ui-customization/customizing-the-spring-boot-admin-ui.webp" width="700" alt="Table: Customizing the Spring Boot Admin UI (1, 2, 3, 4)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Customizing the Spring Boot Admin UI -->
 | Level | What you write             | Good for                                         | After an SBA upgrade          |
 |-------|----------------------------|--------------------------------------------------|-------------------------------|
 | 1     | properties                 | title, logo, colours, links to other tools       | keeps working                 |
 | 2     | a CSS file                 | small changes the properties don't offer         | check it                      |
 | 3     | a JavaScript file          | your own pages, and tabs for an instance         | keeps working (public API)    |
 | 4     | copies of SBA's templates  | everything else                                  | make new copies               |
+
+</details>
 
 None of this is used in this repo; the examples are ready to copy. The [admin-server README](../README.md) explains the
 module itself. This page was checked against the sources of SBA 4.1.5 (as of 2026).
@@ -66,6 +73,11 @@ spring:
           memory: 5000
 ```
 
+<img src="images/tables/sba-ui-customization/level-1-properties.webp" width="855" alt="Table: Level 1: properties (title, brand, login-icon, favicon, favicon-danger, theme.color, theme.palette.*, theme.background-enabled, view-settings, external-views, poll-timer.cache, .datasource, .gc, .process, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Level 1: properties -->
 | Property                                                  | Default               | What it does                                                     |
 |-----------------------------------------------------------|-----------------------|------------------------------------------------------------------|
 | `title`                                                   | `Spring Boot Admin`   | title in the browser tab                                         |
@@ -83,6 +95,8 @@ spring:
 | `remember-me-enabled`                                     | `true`, here `false`  | the checkbox on the login page                                   |
 | `public-url`                                              | the context path      | the address from outside, if there is a proxy in front           |
 | `cache.max-age`, `cache.no-cache`                         | 1 h, `false`          | how long the browser keeps the files                             |
+
+</details>
 
 <a id="ui-customization-3"></a>
 
@@ -246,6 +260,11 @@ The interesting line is `instance.axios.get('actuator/caches')`. It doesn't call
 `admin-server`, which adds the login and the certificate and passes the request on
 ([how the browser gets its data](sba-internals.md#sba-internals-6)). So your page needs no password.
 
+<img src="images/tables/sba-ui-customization/level-3-your-own-pages.webp" width="700" alt="Table: Level 3: your own pages (path, name, parent, label, group, order, component, isEnabled)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Level 3: your own pages -->
 | Option of `addView`  | Meaning                                                                                              |
 |----------------------|------------------------------------------------------------------------------------------------------|
 | `path`, `name`       | the address, and a unique name. Without a name, it is made from `parent` and `path`                  |
@@ -255,6 +274,8 @@ The interesting line is `instance.axios.get('actuator/caches')`. It doesn't call
 | `order`              | the position; lower numbers come first                                                               |
 | `component`          | a Vue 3 component                                                                                    |
 | `isEnabled`          | whether to show it                                                                                   |
+
+</details>
 
 `install` also receives `applicationStore`, the list of applications with live updates, and `i18n`, for labels in several
 languages.
@@ -283,6 +304,11 @@ change them again.
 <a id="9-when-it-doesnt-work"></a>
 ## <span style="color:hsl(340,70%,60%)">9. <a name="h-09-when-it-doesn-t-work"><img src="images/icons/heading/sba-ui-customization/09-when-it-doesn-t-work.svg" height="36" align="middle" alt="When it doesn&#x27;t work"></a></span>
 
+<img src="images/tables/sba-ui-customization/when-it-doesn-t-work.webp" width="700" alt="Table: When it doesn't work (An old version of your file, A new file isn't loaded, Your page is missing, Your page works, but not after a reload, It broke after an upgrade)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: When it doesn't work -->
 | What you see                                | Why                                                                                                       |
 |---------------------------------------------|-----------------------------------------------------------------------------------------------------------|
 | An old version of your file                 | The browser keeps the files for an hour. Set `spring.boot.admin.ui.cache.no-cache: true` while you develop |
@@ -290,6 +316,8 @@ change them again.
 | Your page is missing                        | Probably an error in your script. Open the browser console and look for the name of your file             |
 | Your page works, but not after a reload     | Its address isn't in `routes.txt`                                                                         |
 | It broke after an upgrade                   | You used something that isn't part of the API. Safe are only the names on this page                       |
+
+</details>
 
 **What was tested:** with SBA 4.1.3, `admin-server` loaded a script, a CSS file, `routes.txt`, a title and an external link, and delivered
 them all to the browser. The colour keys were tried with the settings class of 4.1.5. The two example pages were not opened

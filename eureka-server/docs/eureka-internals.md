@@ -115,12 +115,19 @@ There is no leader and no vote. Instead, every instance carries the time at whic
 
 That time is part of each heartbeat, so the node can compare it with what is on its map:
 
+<img src="images/tables/eureka-internals/when-two-nodes-disagree.webp" width="700" alt="Table: When two nodes disagree (has the same data, doesn't know the instance, has older data, has newer data)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: When two nodes disagree -->
 | The node …                       | It answers                            | Then the sender …                                       |
 |----------------------------------|---------------------------------------|---------------------------------------------------------|
 | has the same data                | `200`                                 | does nothing                                            |
 | doesn't know the instance        | `404`                                 | registers the instance, with all its data               |
 | has **older** data               | `404`                                 | the same                                                |
 | has **newer** data               | to a service: `200`<br/>to another node: `409` with the newer data | nothing<br/>takes over the newer data |
+
+</details>
 
 This works for services and for nodes that pass a heartbeat on. Whatever went wrong before, a lost message, a restarted
 node, or an entry removed by mistake, is put right within one heartbeat, here 10 seconds. No other repair mechanism is
@@ -161,11 +168,18 @@ removing them all would make things worse. Eureka has two brakes for that case.
 compares them with a threshold. This repo has 8 instances with 6 heartbeats a minute each, so 48 are expected. The
 threshold is half of that:
 
+<img src="images/tables/eureka-internals/when-many-go-silent-at-once.webp" width="700" alt="Table: When many go silent at once (none, 3, 4)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: When many go silent at once -->
 | Instances that go silent | Heartbeats per minute | More than 24? | Silent instances are … |
 |--------------------------|-----------------------|---------------|------------------------|
 | none                     | 48                    | yes           | –                      |
 | 3                        | 30                    | yes           | removed                |
 | 4                        | 24                    | no            | kept                   |
+
+</details>
 
 The threshold grows with every new instance and shrinks with every one that is removed. The node also counts again every
 15 minutes. It ignores the new number if it is suspiciously low; otherwise a big failure would lower the threshold and
@@ -263,6 +277,11 @@ connection to the registry then uses it. The connections between the nodes need 
 
 These are worth knowing beyond Eureka. In an interview, each is a good answer to "how would you build a …?".
 
+<img src="images/tables/eureka-internals/ideas-to-take-with-you.webp" width="860" alt="Table: Ideas to take with you (Lease, Repair by repetition, Last writer wins, Batching and coalescing, Bulkhead, Delta plus checksum, Fail open, Smart client, simple server, Back-off and random timing)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Ideas to take with you -->
 | Idea                         | In Eureka                                                          | What it is good for                                         |
 |------------------------------|--------------------------------------------------------------------|-------------------------------------------------------------|
 | Lease                        | an entry lives only as long as heartbeats come ([2](#core-3))       | nobody has to detect a crash                                |
@@ -274,6 +293,8 @@ These are worth knowing beyond Eureka. In an interview, each is a good answer to
 | Fail open                    | rather an old list than none ([7](#core-7))                         | a broken network doesn't stop everything                    |
 | Smart client, simple server  | copy, failover and load balancing are in the client ([9](#client-3)) | the registry isn't needed for each call                    |
 | Back-off and random timing   | slower after a timeout, reconnects spread out ([9](#client-2), [10](#client-transport)) | no wave of requests when the registry recovers |
+
+</details>
 
 The classic design patterns are there too:
 
@@ -301,6 +322,11 @@ The classic design patterns are there too:
 
 Start here when you want to read the code or set a breakpoint.
 
+<img src="images/tables/eureka-internals/which-class-does-what.webp" width="700" alt="Table: Which class does what (AbstractInstanceRegistry, PeerAwareInstanceRegistryImpl, InstanceRegistry (Spring Cloud), Lease, EvictionTask, ResponseCacheImpl, PeerEurekaNodes, PeerEurekaNode, AcceptorExecutor, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Which class does what -->
 | In the server                                      | Job                                                                             |
 |----------------------------------------------------|---------------------------------------------------------------------------------|
 | `AbstractInstanceRegistry`                         | the map: register, renew, cancel, remove; also the list of recent changes       |
@@ -312,6 +338,12 @@ Start here when you want to read the code or set a breakpoint.
 | `AcceptorExecutor`, `ReplicationTaskProcessor`     | build the batches; send them and decide about a retry                           |
 | `InstanceResource`, `ApplicationsResource`         | the REST API: heartbeats and goodbyes; the list and its changes                 |
 
+</details>
+
+<img src="images/tables/eureka-internals/in-the-client-job.webp" width="700" alt="Table: In the client, Job (DiscoveryClient, CloudEurekaClient (Spring Cloud), ApplicationInfoManager, InstanceInfoReplicator, TimedSupervisorTask, SessionedEurekaHttpClient, RetryableEurekaHttpClient)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | In the client                                      | Job                                                                             |
 |----------------------------------------------------|---------------------------------------------------------------------------------|
 | `DiscoveryClient`                                  | the copy of the list, and the timers                                            |
@@ -320,12 +352,19 @@ Start here when you want to read the code or set a breakpoint.
 | `TimedSupervisorTask`                              | runs heartbeat and update, and slows down after a timeout                       |
 | `SessionedEurekaHttpClient`, `RetryableEurekaHttpClient` | renews the connection; tries the next node                                |
 
+</details>
+
 <a id="core-10"></a>
 
 ### <span style="color:hsl(165,80%,45%)">12.2 Settings</span>
 
 The ones you are most likely to need. `EurekaServerConfigBean` and `EurekaClientConfigBean` contain all of them.
 
+<img src="images/tables/eureka-internals/settings.webp" width="860" alt="Table: Settings (eviction-interval-timer-in-ms, retention-time-in-m-s-in-delta-queue, peer-node-connect-timeout-ms, peer-node-read-timeout-ms, max-elements-in-peer-replication-pool, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Settings -->
 | `eureka.server.…`                                 | Default            | Here              | Section        |
 |---------------------------------------------------|--------------------|-------------------|----------------|
 | `eviction-interval-timer-in-ms`                   | 60 s               | 30 s              | [2](#core-3)   |
@@ -341,6 +380,12 @@ The ones you are most likely to need. `EurekaServerConfigBean` and `EurekaClient
 | `renewal-threshold-update-interval-ms`            | 15 min             | default           | [7](#core-7)   |
 | `wait-time-in-ms-when-sync-empty`                 | 5 min              | default           | [8](#core-6)   |
 
+</details>
+
+<img src="images/tables/eureka-internals/in-every-client-default-here-section.webp" width="700" alt="Table: In every client, Default, Here, Section (eureka.instance.lease-renewal-interval-in-seconds, eureka.instance.lease-expiration-duration-in-seconds, eureka.client.registry-fetch-interval-seconds, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | In every client                                                       | Default | Here    | Section                   |
 |-----------------------------------------------------------------------|---------|---------|---------------------------|
 | `eureka.instance.lease-renewal-interval-in-seconds`                   | 30      | 10      | [2](#core-3)              |
@@ -348,10 +393,17 @@ The ones you are most likely to need. `EurekaServerConfigBean` and `EurekaClient
 | `eureka.client.registry-fetch-interval-seconds`                       | 30      | default | [9](#client-3)            |
 | `eureka.client.transport.sessioned-client-reconnect-interval-seconds` | 20 min  | default | [10](#client-transport)   |
 
+</details>
+
 <a id="core-12"></a>
 
 ### <span style="color:hsl(45,80%,50%)">12.3 What it is built with</span>
 
+<img src="images/tables/eureka-internals/what-it-is-built-with.webp" width="700" alt="Table: What it is built with (REST API under /eureka/, Calls to the registry, Caches, JSON and XML, Dashboard)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: What it is built with -->
 | Part                    | Technology                                                                                     |
 |-------------------------|------------------------------------------------------------------------------------------------|
 | REST API under `/eureka/` | Jersey 3, running as a filter in the same Tomcat as the rest of the application              |
@@ -359,6 +411,8 @@ The ones you are most likely to need. `EurekaServerConfigBean` and `EurekaClient
 | Caches                  | Guava's `LoadingCache` and a `ConcurrentHashMap`                                               |
 | JSON and XML            | Jackson and XStream                                                                            |
 | Dashboard               | a Spring MVC controller (`EurekaController`) with FreeMarker templates and Bootstrap            |
+
+</details>
 
 The dashboard is plain HTML that the server builds for each request. It doesn't refresh itself, so reload the page to see
 changes. To change its look, put your own copies of the templates under `templates/eureka/` on the classpath.

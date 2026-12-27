@@ -36,17 +36,29 @@ has the annotation `@EnableEurekaServer`, which adds the registry, its REST API 
 One registry would be a single point of failure, so it runs as a **cluster** of two or three nodes that copy
 everything to each other. All nodes are this same module. The Spring profile decides which one a process is:
 
+<img src="images/tables/README/overview.webp" width="860" alt="Table: Overview (peer1, peer2, peer3)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Overview -->
 | Profile | Port | `eureka.instance.hostname` | Dashboard              | Log file                      |
 |---------|------|----------------------------|------------------------|-------------------------------|
 | `peer1` | 8761 | `localhost`                | https://localhost:8761 | `logs/eureka-server-8761.log` |
 | `peer2` | 8762 | `127.0.0.1`                | https://localhost:8762 | `logs/eureka-server-8762.log` |
 | `peer3` | 8763 | `127.0.0.2`                | https://localhost:8763 | `logs/eureka-server-8763.log` |
 
+</details>
+
 Without a profile you get `peer1`. Each profile sets only the port and the host name; the rest of
 [`application.yml`](src/main/resources/application.yml) is shared.
 
 These settings differ from Eureka's defaults:
 
+<img src="images/tables/README/these-settings-differ-from-eureka-s-defaults.webp" width="700" alt="Table: These settings differ from Eureka's defaults (register-with-eureka, fetch-registry, lease-renewal-interval-in-seconds (all modules), lease-expiration-duration-in-seconds (all modules), …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: These settings differ from Eureka's defaults -->
 | Setting                                              | Value here                    | Why                                                                             |
 |------------------------------------------------------|-------------------------------|---------------------------------------------------------------------------------|
 | `register-with-eureka`, `fetch-registry`             | `true`                        | a node registers too, so it shows up in Spring Boot Admin; and a restarted node copies the list from another |
@@ -56,6 +68,8 @@ These settings differ from Eureka's defaults:
 | `eviction-interval-timer-in-ms`                      | 30 s instead of 60 s          | looks for dead instances more often                                             |
 | `renewal-percent-threshold`                          | 0.5; 0.85 in the profile `prod` | self-preservation should not start when one demo service is stopped           |
 | `eureka.environment`, `eureka.datacenter`            | `SIT`, `TX`                   | only labels at the top of the dashboard                                         |
+
+</details>
 
 Spring Boot 4.1.2, Spring Cloud 2025.1.4 and Java 27 (as of 2026);
 [the parent sets the versions](../README.md#parent--bom-chain).
@@ -85,12 +99,19 @@ java -jar eureka-server/target/eureka-server-0.0.1-SNAPSHOT.jar --spring.profile
 **On macOS**, run `sudo ifconfig lo0 alias 127.0.0.2` once before you start `peer3`. Linux and Windows accept every
 address that starts with 127 anyway.
 
+<img src="images/tables/README/run-it.webp" width="700" alt="Table: Run it (Dashboard, The whole list, One service, Health)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Run it -->
 | What              | URL                                             | Login                                         |
 |-------------------|-------------------------------------------------|-----------------------------------------------|
 | Dashboard         | https://localhost:8761/                         | `admin` / `admin`                             |
 | The whole list    | https://localhost:8761/eureka/apps              | the same, with HTTP Basic                     |
 | One service       | https://localhost:8761/eureka/apps/USER-SERVICE | the same                                      |
 | Health            | https://localhost:8761/actuator/health          | none                                          |
+
+</details>
 
 ```bash
 export CURL_CA_BUNDLE=certs/out/ca.crt
@@ -212,11 +233,18 @@ picked up by `/actuator/refresh`, only by the regular check every 10 minutes.
 
 **What a problem looks like in the log:**
 
+<img src="images/tables/README/what-a-problem-looks-like-in-the-log.webp" width="700" alt="Table: What a problem looks like in the log (Network level connection to peer 127.0.0.2; retrying after delay, PKIX path building failed, 403 POST /eureka/peerreplication/batch/ … client certificate required)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: What a problem looks like in the log -->
 | Log line                                                                    | Meaning                                    |
 |-----------------------------------------------------------------------------|--------------------------------------------|
 | `Network level connection to peer 127.0.0.2; retrying after delay`          | the node isn't running                     |
 | `PKIX path building failed`                                                 | the caller doesn't trust the CA            |
 | `403 POST /eureka/peerreplication/batch/ … client certificate required`     | a node called without its certificate      |
+
+</details>
 
 <a id="actuator-endpoints"></a>
 
@@ -242,6 +270,11 @@ mvn -pl eureka-server test
 **[`EurekaServerApplicationTests`](src/test/java/com/learning/discovery/eureka/EurekaServerApplicationTests.java)**
 starts one real node, without TLS and without looking for the others:
 
+<img src="images/tables/README/tests.webp" width="700" alt="Table: Tests (contextLoads, dashboardIsServedAtRootWithCredentials, healthEndpointIsPublicAndReportsUp, registryApiRejectsAnonymousCallers, registryApiAcceptsBasicAuth, heartbeatForUnknownInstanceIsBare404, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Tests -->
 | Test                                     | Checks                                                                                                           |
 |------------------------------------------|------------------------------------------------------------------------------------------------------------------|
 | `contextLoads`                           | `@EnableEurekaServer` context boots without errors                                                               |
@@ -251,6 +284,8 @@ starts one real node, without TLS and without looking for the others:
 | `registryApiAcceptsBasicAuth`            | `GET /eureka/apps` with Basic → 200                                                                              |
 | `heartbeatForUnknownInstanceIsBare404`   | heartbeat for an unregistered instance → bare `404` (no JSON body), see [Gotchas](#gotchas)                      |
 | `sbaEndpointsAreExposedBehindAuth`       | `/actuator/quartz` anonymous → 401; `quartz`, `httpexchanges`, `auditevents`, `jolokia`, `sbom` with Basic → 200 |
+
+</details>
 
 **[`EurekaTlsTests`](src/test/java/com/learning/discovery/eureka/EurekaTlsTests.java)** leaves TLS on and makes real
 connections: with the certificate of a node, without one, and with a client that doesn't trust the CA.
@@ -307,12 +342,19 @@ self-preservation   = renews (last min) <= renews threshold
   renews/min → threshold 24. It trips only once half the instances go silent at the same time; under the
   `prod` profile (`0.85`) losing about 2 of 8 is enough.
 
+<img src="images/tables/README/q-a.webp" width="700" alt="Table: Q&amp;A (Lease expired (no heartbeat for lease-expiration-duration-in-seconds, 30 s here), Graceful shutdown (client sends a cancel), New registrations, heartbeats, Dashboard)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Q&A -->
 | | Self-preservation inactive | Self-preservation active |
 |---|---|---|
 | Lease expired (no heartbeat for `lease-expiration-duration-in-seconds`, 30 s here) | evicted at the next sweep (every 30 s here) | ***kept*** — shown as UP until renewals recover |
 | Graceful shutdown (client sends a cancel) | removed at once | removed at once — cancels are always honoured |
 | New registrations, heartbeats | processed | processed |
 | Dashboard | normal | red `EMERGENCY! EUREKA MAY BE INCORRECTLY CLAIMING INSTANCES ARE UP WHEN THEY'RE NOT...` |
+
+</details>
 
 - ***It ends by itself*** — once renewals climb back above the threshold, eviction resumes and the zombie entries
   expire at the next sweep.
@@ -338,6 +380,10 @@ self-preservation   = renews (last min) <= renews threshold
 - ***Timeline for a crash right after a heartbeat*** (`lease-expiration-duration-in-seconds: 30`,
   `eviction-interval-timer-in-ms: 30000`, self-preservation not tripped):
 
+<img src="images/tables/README/t-s-event.webp" width="700" alt="Table: t (s), Event (0, 60, ≤ 90, ≤ 120, ≤ 150, ≤ ~185)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | t (s)   | Event                                                                                                  |
 |---------|--------------------------------------------------------------------------------------------------------|
 | 0       | last heartbeat; stored last-update = 30                                                                |
@@ -346,6 +392,8 @@ self-preservation   = renews (last min) <= renews threshold
 | ≤ 120   | read-only response cache refreshed from the read-write cache (`response-cache-update-interval-ms`, 30 s) |
 | ≤ 150   | caller's registry delta fetch (`registry-fetch-interval-seconds`, default 30 s)                        |
 | ≤ ~185  | Spring Cloud LoadBalancer instance cache expires (`spring.cloud.loadbalancer.cache.ttl`, 35 s)         |
+
+</details>
 
 - ***Graceful stop is different*** — the cancel removes the lease at once and invalidates the read-write cache; only
   the last three rows apply. The root [FAQ 12.9](../README.md#faq-worst-case-detection) stacks the client-side layers;
@@ -454,6 +502,11 @@ every other node — adding nodes adds read capacity, not write capacity.***
 
 - ***Back-of-envelope*** (all numbers per cluster unless noted):
 
+<img src="images/tables/README/back-of-envelope-all-numbers-per-cluster-unless-no.webp" width="700" alt="Table: Back-of-envelope (all numbers per cluster unless noted) (Client heartbeats, Replicated heartbeats, Delta fetches, Full fetch payload, Mass client restart)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Back-of-envelope (all numbers per cluster unless noted) -->
 | Traffic                   | Formula                                     | Load                                            |
 |---------------------------|---------------------------------------------|-------------------------------------------------|
 | Client heartbeats         | 2,000 / 10 s                                | 200 req/s, spread over 3 nodes (~67/s each)     |
@@ -461,6 +514,8 @@ every other node — adding nodes adds read capacity, not write capacity.***
 | Delta fetches             | 2,000 / 30 s                                | ~67 req/s, mostly cache hits                    |
 | Full fetch payload        | 2,000 × ~1–2 KB per instance (JSON + metadata) | ~2–4 MB per fetch before compression          |
 | Mass client restart       | 2,000 full fetches                          | several GB in minutes — the real spike          |
+
+</details>
 
 - ***Bottlenecks, in order***
   1. ***Thundering herd of full fetches*** — a fleet-wide restart, or a delta hash mismatch on many clients, triggers

@@ -30,6 +30,11 @@ checked against the sources of SBA 4.1.5 (as of 2026).
 Most programs store the current state and overwrite it. SBA stores what happened, and works out the state from that. The
 technique is called **event sourcing**. These are the events of one instance:
 
+<img src="images/tables/sba-internals/the-diary-state-as-a-list-of-events.webp" width="700" alt="Table: The diary: state as a list of events (InstanceRegisteredEvent, InstanceRegistrationUpdatedEvent, InstanceStatusChangedEvent, InstanceEndpointsDetectedEvent, InstanceInfoChangedEvent, InstanceDeregisteredEvent)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: The diary: state as a list of events -->
 | Event                              | Written when                                                  |
 |------------------------------------|---------------------------------------------------------------|
 | `InstanceRegisteredEvent`          | the instance was found for the first time                     |
@@ -38,6 +43,8 @@ technique is called **event sourcing**. These are the events of one instance:
 | `InstanceEndpointsDetectedEvent`   | SBA has found out which actuator endpoints it has             |
 | `InstanceInfoChangedEvent`         | `/actuator/info` returned something new                       |
 | `InstanceDeregisteredEvent`        | it is gone from the registry                                  |
+
+</details>
 
 If nothing has changed, nothing is written. A health check that says `UP` again leaves no trace.
 
@@ -95,10 +102,17 @@ seconds later, the last result is still a few milliseconds too fresh, and the in
 values, each instance is therefore checked every 20 seconds, not every 10.** For info it is every 2 minutes instead of
 one. We measured it with SBA's own `StatusUpdateTrigger`:
 
+<img src="images/tables/sba-internals/staying-up-to-date.webp" width="700" alt="Table: Staying up to date (10 s, 10 s)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Staying up to date -->
 | Interval | Lifetime | Checks at                       |
 |----------|----------|---------------------------------|
 | 10 s     | 10 s     | 0, 20, 40, 60 s                 |
 | 10 s     | 9 s      | 0, 10, 20, 30, 40, 50, 60 s     |
+
+</details>
 
 If you want the interval you configured, make the lifetime a little shorter.
 
@@ -119,6 +133,11 @@ All settings are listed in the [README](../README.md#polling).
 Health checks and the pages you open use the same HTTP client, `InstanceWebClient`. Each request passes through a chain
 of small filters, and each of them does one thing:
 
+<img src="images/tables/sba-internals/how-sba-calls-a-service.webp" width="700" alt="Table: How SBA calls a service (0, 10, 20, 30, 40, 50, 100, 200)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: How SBA calls a service -->
 | Order | Filter                    | What it does                                                                                       |
 |-------|---------------------------|----------------------------------------------------------------------------------------------------|
 | 0     | headers                   | adds the login: from the metadata, otherwise the default ([README](../README.md#sba-to-services))   |
@@ -129,6 +148,8 @@ of small filters, and each of them does one thing:
 | 50    | cookies                   | keeps the cookies of each instance apart                                                           |
 | 100   | retry                     | repeats a failed request; off by default                                                           |
 | 200   | timeout                   | gives up after 10 s                                                                                |
+
+</details>
 
 To send something else, such as a token, you only add a bean of the type `HttpHeadersProvider`. The first filter picks
 it up.
@@ -160,12 +181,19 @@ log level, take the same way as a `POST`. That makes its login the one that coun
 
 When it doesn't work, the status tells you where it failed:
 
+<img src="images/tables/sba-internals/when-it-doesn-t-work-the-status-tells-you-where-it.webp" width="700" alt="Table: When it doesn't work, the status tells you where it failed (404, 503, 504, 502)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: When it doesn't work, the status tells you where it failed -->
 | Status | Meaning                                             |
 |--------|-----------------------------------------------------|
 | `404`  | the instance doesn't have this endpoint             |
 | `503`  | SBA doesn't know an instance with this id           |
 | `504`  | the service didn't answer in time                   |
 | `502`  | the connection to the service failed                |
+
+</details>
 
 There is also `/applications/{name}/actuator/…`, which sends a request to all instances of a service at once. SBA uses it,
 for example, to change a log level everywhere.
@@ -175,6 +203,11 @@ for example, to change a log level everywhere.
 <a id="6-ideas-to-take-with-you"></a>
 ## <span style="color:hsl(260,60%,65%)">6. <a name="h-06-ideas-to-take-with-you"><img src="images/icons/heading/sba-internals/06-ideas-to-take-with-you.svg" height="36" align="middle" alt="Ideas to take with you"></a></span>
 
+<img src="images/tables/sba-internals/ideas-to-take-with-you.webp" width="700" alt="Table: Ideas to take with you (Event sourcing, Snapshot, Publish and subscribe, Optimistic locking, Chain of responsibility, Reverse proxy, Adapter)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Ideas to take with you -->
 | Idea                      | In SBA                                                                             | What it is good for                                |
 |---------------------------|------------------------------------------------------------------------------------|----------------------------------------------------|
 | Event sourcing            | the diary of each instance ([1](#sba-internals-2))                                  | history, and a state you can always explain        |
@@ -184,6 +217,8 @@ for example, to change a log level everywhere.
 | Chain of responsibility   | the filters of the HTTP client ([4](#sba-internals-5))                              | login, timeout and retry stay separate             |
 | Reverse proxy             | the browser goes through `admin-server` ([5](#sba-internals-6))                     | passwords and certificates stay on the server      |
 | Adapter                   | an entry of any registry becomes a `Registration` ([2](#sba-internals-3))           | works with Eureka, Kubernetes and others           |
+
+</details>
 
 One more is easy to miss: **SBA only watches.** No request of a user passes through it, so nothing breaks when it is down.
 
@@ -199,6 +234,11 @@ are found, you write one bean and leave SBA alone.
 
 ### <span style="color:hsl(20,80%,58%)">7.1 Which class does what</span>
 
+<img src="images/tables/sba-internals/which-class-does-what.webp" width="860" alt="Table: Which class does what (InstanceDiscoveryListener, EurekaServiceInstanceConverter, InstanceRegistry, Instance, InMemoryEventStore, SnapshottingInstanceRepository, StatusUpdateTrigger, EndpointDetectionTrigger, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Which class does what -->
 | Class                                                                 | Job                                                             |
 |-----------------------------------------------------------------------|-----------------------------------------------------------------|
 | `InstanceDiscoveryListener`                                           | compares the registry with the known instances                  |
@@ -215,10 +255,17 @@ are found, you write one bean and leave SBA alone.
 | `InstancesProxyController`, `InstanceWebProxy`                        | pass requests on to a service                                   |
 | `UiController`                                                        | the page itself, with your settings                             |
 
+</details>
+
 <a id="sba-internals-8"></a>
 
 ### <span style="color:hsl(80,80%,50%)">7.2 What it is built with</span>
 
+<img src="images/tables/sba-internals/what-it-is-built-with.webp" width="700" alt="Table: What it is built with (Server, Page templates, User interface, Data in the browser, Charts, Shared event store)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: What it is built with -->
 | Part                 | Technology                                                                                              |
 |----------------------|---------------------------------------------------------------------------------------------------------|
 | Server               | Spring WebFlux and Reactor on Netty. SBA also runs on Spring MVC, but this repo uses WebFlux            |
@@ -227,6 +274,8 @@ are found, you write one bean and leave SBA alone.
 | Data in the browser  | axios for normal requests, `EventSource` for the event stream, RxJS for repeated ones                   |
 | Charts               | Chart.js, and D3 for shapes                                                                             |
 | Shared event store   | Hazelcast, if you run several `admin-server` instances. Not used here                                   |
+
+</details>
 
 The user interface comes ready-made inside a jar, so you don't need Node.js, not even to
 [add your own pages](sba-ui-customization.md#ui-customization-7).

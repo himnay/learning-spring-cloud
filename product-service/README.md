@@ -27,13 +27,24 @@ different, and its [Q&A](#qa) is about money, caching and changing a schema. Wha
 
 ## <span style="color:hsl(201,80%,58%)">1. 🧭 <a name="h-01-overview-and-rest-api"><img src="images/icons/heading/README/01-overview-and-rest-api.svg" height="36" align="middle" alt="Overview and REST API"></a></span>
 
+<img src="images/tables/README/overview-and-rest-api.webp" width="700" alt="Table: Overview and REST API (GET /api/products, GET /api/products/{id})">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Overview and REST API -->
 | Request                   | Returns                                                                        |
 |---------------------------|--------------------------------------------------------------------------------|
 | `GET /api/products`       | all products                                                                   |
 | `GET /api/products/{id}`  | one product; `404` if the id is unknown, `400` if it isn't a number            |
 
+</details>
+
 Both need the login. The API can be tried in [Swagger UI](https://localhost:8083/swagger-ui.html). Nothing can be added
 or changed through it. Flyway creates the table `products` and inserts these six:
+
+<img src="images/tables/README/id-name-price.webp" width="700" alt="Table: id, name, price (201, 202, 203, 204, 205, 206)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
 
 | id  | name     | price  |
 |-----|----------|--------|
@@ -43,6 +54,8 @@ or changed through it. Flyway creates the table `products` and inserts these six
 | 204 | Laptop   | 999.00 |
 | 205 | Headset  | 79.50  |
 | 206 | Webcam   | 59.90  |
+
+</details>
 
 The record behind it uses `BigDecimal` for the price, because a `double` can't hold most decimal amounts exactly
 ([Q2](#qa-money-bigdecimal-pitfalls)):
@@ -72,8 +85,8 @@ curl -u admin:admin http://localhost:8080/api/products/201             # through
 
 ### The database starts by itself
 
-At startup, `spring-boot-docker-compose` runs [docker-compose.yaml](docker-compose.yaml) and connects to the Postgres
-in it, on host port 5436. Flyway then creates the table and inserts the rows above
+At startup, `spring-boot-docker-compose` runs [docker-compose.yml](../docker-compose.yml) and connects to the Postgres
+in it, on `localhost:5432` (schema `product_service`). Flyway then creates the table and inserts the rows above
 ([migrations](src/main/resources/db/migration/)). With `java -jar`, start the container yourself; the
 [order-service README](../order-service/README.md#run) explains the details, which are the same here.
 
@@ -138,6 +151,11 @@ mvn -pl product-service verify      # needs Docker for the integration test, but
 **[`ProductControllerTest`](src/test/java/com/learning/discovery/product/controller/ProductControllerTest.java)**
 starts only the web layer, with the real security rules and a mocked `ProductService`:
 
+<img src="images/tables/README/tests.webp" width="700" alt="Table: Tests (getProductsReturnsSeedList, getProductByIdReturnsMatch, getProductsWithoutCredentialsReturns401, getProductByUnknownIdReturns404ProblemDetail, nonNumericIdReturns400ProblemDetail)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Tests -->
 | Test                                      | Checks                                                                     |
 |-------------------------------------------|----------------------------------------------------------------------------|
 | `getProductsReturnsSeedList`              | `GET /api/products` → `200`, 3 items, first is `Keyboard`                  |
@@ -146,11 +164,17 @@ starts only the web layer, with the real security rules and a mocked `ProductSer
 | `getProductByUnknownIdReturns404ProblemDetail` | `GET /api/products/999` → `404` `application/problem+json`            |
 | `nonNumericIdReturns400ProblemDetail`     | `GET /api/products/abc` → `400` `application/problem+json`                 |
 
+</details>
+
 **[`ClientCertificateSubjectFilterTests`](src/test/java/com/learning/discovery/product/config/ClientCertificateSubjectFilterTests.java)**
 check who may call: an allowed certificate, a wrong one, and none.
 
 **[`ProductServiceApplicationIT`](src/test/java/com/learning/discovery/product/ProductServiceApplicationIT.java)**
 starts the whole service with a throwaway Postgres from Testcontainers:
+
+<img src="images/tables/README/test-checks.webp" width="700" alt="Table: Test, Checks (apiWithoutCredentialsReturns401, fullStackReturnsFlywaySeededProductsOverHttp, productByIdKeepsNumericPriceScale, unknownProductReturns404, readinessIncludesDatabase, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
 
 | Test                                        | Checks                                                                                                |
 |---------------------------------------------|-------------------------------------------------------------------------------------------------------|
@@ -163,6 +187,8 @@ starts the whole service with a throwaway Postgres from Testcontainers:
 | `secureActuatorEndpointsRequireCredentials` | `GET /actuator/quartz` → `401` without auth, `200` with it (also proves the Quartz endpoint is wired) |
 | `openApiSpecIsPublicAndDeclaresBasicAuth`   | `/v3/api-docs` → `basicAuth` scheme, server URL `/`, documented 404 on `/api/products/{id}`           |
 | `swaggerUiIsPublic`                         | `/swagger-ui.html` → `2xx`                                                                            |
+
+</details>
 
 The tests log in as `admin` / `admin`. If your shell exports another `ACTUATOR_PASSWORD`, they fail.
 
@@ -214,11 +240,18 @@ database and a browser?**
 - ***JSON → JavaScript*** — Jackson writes `49.99` as a JSON ***number***, and `JSON.parse` turns it into an IEEE-754
   double. Display is fine, but arithmetic in the browser (cart totals, discounts) drifts: `0.1 + 0.2 !== 0.3`.
 
+<img src="images/tables/README/q-a.webp" width="700" alt="Table: Q&amp;A (JSON number 49.99 (today), String &quot;49.99&quot; (@JsonFormat(shape = STRING)), Integer minor units 4999 + &quot;EUR&quot;)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Q&A -->
 | Wire format                         | Pros                                     | Cons                                        |
 |-------------------------------------|------------------------------------------|---------------------------------------------|
 | JSON number `49.99` (today)         | natural, what OpenAPI shows              | clients parse to double                     |
 | String `"49.99"` (`@JsonFormat(shape = STRING)`) | exact in every language        | clients must parse it into a decimal type   |
 | Integer minor units `4999` + `"EUR"` | exact, easy to sum                      | everyone must know the currency's scale     |
+
+</details>
 
 - ***Creating values*** — `new BigDecimal(0.1)` captures the double's binary error. Use `new BigDecimal("0.1")` or
   `BigDecimal.valueOf(0.1)`.
@@ -244,12 +277,19 @@ today, and where would you cache it, given Basic auth on `/api/**`?**
   and cache only per client.
 - ***Where to cache***:
 
+<img src="images/tables/README/where-to-cache.webp" width="700" alt="Table: Where to cache (Browser / client, Conditional requests, CDN / shared proxy, In-process (Caffeine))">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Where to cache -->
 | Layer                         | How                                                                                     | Saves                    | Catch                                                                                                 |
 |-------------------------------|-----------------------------------------------------------------------------------------|--------------------------|-------------------------------------------------------------------------------------------------------|
 | Browser / client              | `Cache-Control: private, max-age=60` from the controller                                | round-trips              | per client only; stale for up to `max-age`                                                            |
 | Conditional requests          | `ETag` + `If-None-Match` → `304`                                                        | bandwidth                | `ShallowEtagHeaderFilter` hashes the ***rendered*** body, so the DB query still runs; a cheap "deep" ETag needs a version or `updated_at` column (this table has none) |
 | CDN / shared proxy            | `Cache-Control: public, s-maxage=300`                                                   | origin load, latency     | only for public data; purge on change                                                                 |
 | In-process (Caffeine)         | `@Cacheable`, as in [order-service, section 4](../order-service/README.md#caching)              | DB reads                 | one cache per instance; invalidation across instances ([order-service Q5](../order-service/README.md#qa-create-order-design)) |
+
+</details>
 
 - ***This service, as is*** — 6 rows, read-only, changes only through Flyway. The cheapest big win is
   `Cache-Control` from the controller (`ResponseEntity.ok().cacheControl(CacheControl.maxAge(...))`) plus an in-process
@@ -269,12 +309,18 @@ actually do to the JVM, and how do you lock it down?**
 - ***What is reachable here*** — mostly JDK platform MBeans. Boot keeps its own JMX export off by default
   (`spring.jmx.enabled` is false), so Spring beans, Hikari and Tomcat MBeans don't appear unless you turn them on:
 
+<img src="images/tables/README/mbean-abuse.webp" width="700" alt="Table: MBean, Abuse (com.sun.management:type=HotSpotDiagnostic, com.sun.management:type=DiagnosticCommand, java.lang:type=Memory, Threading, Logback JMXConfigurator (only if  is in the logback config))">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | MBean                                    | Abuse                                                                                         |
 |------------------------------------------|-----------------------------------------------------------------------------------------------|
 | `com.sun.management:type=HotSpotDiagnostic` | `dumpHeap` to ***any path the process can write*** (fill the disk, drop secrets somewhere readable); `setVMOption` on manageable flags |
 | `com.sun.management:type=DiagnosticCommand` | `jcmd` operations over HTTP: system properties (secrets passed as `-D`), VM flags, thread dumps; newer JDKs can also load agents, which means code execution if the attacker can place a file |
 | `java.lang:type=Memory`, `Threading`     | force GCs in a loop, enable expensive CPU-time tracking: cheap denial of service              |
 | Logback `JMXConfigurator` (only if `<jmxConfigurator/>` is in the logback config) | `reloadByURL` loads attacker-controlled config. This was the classic actuator-to-RCE chain in public write-ups |
+
+</details>
 
 - ***Why CSRF matters here*** — Jolokia also accepts GET requests (`/actuator/jolokia/exec/...`), and the
   `/actuator/**` CSRF exemption removes the token check for POSTs. Only the Basic credentials stand in the way, and
@@ -310,11 +356,18 @@ the code that stops using the column.
     refuses to start*** while the old ones keep serving. Never edit applied migrations; add `V3`.
 - ***Release plan***:
 
+<img src="images/tables/README/release-plan.webp" width="700" alt="Table: Release plan (N, N+1, N+2)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Release plan -->
 | Release | Migration                                                                                     | Code                                                       | Old code still works? |
 |---------|-----------------------------------------------------------------------------------------------|------------------------------------------------------------|-----------------------|
 | N       | `V3`: `ADD COLUMN currency CHAR(3) NOT NULL DEFAULT 'EUR'`, `ADD COLUMN title VARCHAR(100)`, backfill `title = name` | unchanged (record still maps `name`)                      | yes: Spring Data JDBC selects explicit columns, so extra columns are ignored |
 | N+1     | none (or a trigger keeping `name`/`title` in sync if anything writes)                         | `Product(id, title, price, currency)`; API keeps `name` as a deprecated alias | yes: `name` is still there |
 | N+2     | `V4`: `title SET NOT NULL`, drop `name`, after the rollback window closes                      | alias removed once clients have migrated                   | N+1 code only        |
+
+</details>
 
 - ***Locks are the real outage risk*** — `ADD COLUMN … DEFAULT <constant>` is metadata-only on modern Postgres, but
   it still needs a brief `ACCESS EXCLUSIVE` lock. If a long query holds the table, the `ALTER` waits, and ***every
@@ -351,11 +404,18 @@ price, currency at order time).*** The reference is for joins and analytics. The
   CHAR(3), quantity INT` — the snapshot columns are written once and never updated.
 - ***Getting the price at checkout***:
 
+<img src="images/tables/README/getting-the-price-at-checkout.webp" width="700" alt="Table: Getting the price at checkout (Sync call to product-service on create, Local catalogue replica fed by ProductChanged events, Price quote: client gets a signed or stored quote (quoteId, price, expiry) and …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Getting the price at checkout -->
 | Approach                                   | Consistency                                       | Availability / coupling                                    |
 |--------------------------------------------|---------------------------------------------------|------------------------------------------------------------|
 | Sync call to `product-service` on create   | price is current at commit time                   | orders depend on products being up (same trade-off as [order-service Q5](../order-service/README.md#qa-create-order-design)) |
 | Local catalogue replica fed by `ProductChanged` events | eventually consistent (seconds)       | independent; needs event infrastructure and replay         |
 | ***Price quote***: client gets a signed or stored quote (`quoteId`, price, expiry) and submits it | exact price shown = price charged; `409` if expired | one extra step; quotes must be tamper-proof          |
+
+</details>
 
 - ***Price changed between viewing and paying*** — with quotes this is explicit: accept the quoted price until it
   expires, then return `409 price changed`. Without quotes, the customer pays a price they never saw, or a cached

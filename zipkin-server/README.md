@@ -99,12 +99,19 @@ annotation `@EnableZipkinServer` was last released in 2019, for Boot 2.1. This m
 
 There is no `application.yml` here. Zipkin reads files called `zipkin-server*.yml`, and the later ones in this table win:
 
+<img src="images/tables/README/configuration.webp" width="700" alt="Table: Configuration (zipkin-server.yml, zipkin-server-shared.yml, zipkin-server-otel.yml, zipkin-server-learning.yml)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Configuration -->
 | File                                                                        | Comes from                    | Content                                                                                 |
 |-----------------------------------------------------------------------------|-------------------------------|-----------------------------------------------------------------------------------------|
 | [zipkin-server.yml](src/main/resources/zipkin-server.yml)                   | this module, instead of the one in Zipkin's jar | only the list of the other three: `shared, otel, learning`           |
 | `zipkin-server-shared.yml`                                                  | the `zipkin-server` jar       | every setting, with its environment variable (`QUERY_PORT`, `STORAGE_TYPE`, …)          |
 | `zipkin-server-otel.yml`                                                    | the `zipkin-module-otel` jar  | switches the OTLP receiver on                                                           |
 | [zipkin-server-learning.yml](src/main/resources/zipkin-server-learning.yml) | this module                   | the registry: `https://admin:admin@localhost:8761/eureka`, name `zipkin-server`         |
+
+</details>
 
 **One registry node only.** Zipkin accepts a single URL, so it registers with `peer1`, which tells the other nodes.
 
@@ -129,6 +136,11 @@ checks `/health` and the UI. The other services switch the export off in their t
 
 ## <span style="color:hsl(220,80%,62%)">6. ⚠️ <a name="h-06-gotchas"><img src="images/icons/heading/README/06-gotchas.svg" height="36" align="middle" alt="Gotchas"></a></span>
 
+<img src="images/tables/README/gotchas.webp" width="860" alt="Table: Gotchas (Failed to export spans ... Connection refused in service logs, Zipkin empty right after a request, Order and user spans in separate traces, Failed to register ... to Eureka, Traces gone after restart)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Gotchas -->
 | Symptom                                                         | Cause                                                                                    | Fix                                                                                                     |
 |-----------------------------------------------------------------|------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | `Failed to export spans ... Connection refused` in service logs | zipkin-server not running                                                                | Start it; the services keep working without it                                                          |
@@ -136,6 +148,8 @@ checks `/health` and the UI. The other services switch the export off in their t
 | Order and user spans in separate traces                         | A `RestClient`/`WebClient` built without an `ObservationRegistry` sends no `traceparent` | Use Boot's builder, or set `.observationRegistry(..)` like `order-service`                              |
 | `Failed to register ... to Eureka`                              | the registry (`peer1`) was not running when Zipkin started                                   | Start the registry, then restart Zipkin; or set `DISCOVERY_EUREKA_ENABLED=false` to stop trying. Traces work either way |
 | Traces gone after restart                                       | in-memory storage                                                                        | Expected for the demo; `STORAGE_TYPE=elasticsearch`/`cassandra3`/`mysql` need the optional storage jars |
+
+</details>
 
 <a id="qa"></a>
 
@@ -161,12 +175,19 @@ hurt the services?**
   export.
 - ***Fix for real load***:
 
+<img src="images/tables/README/fix-for-real-load.webp" width="700" alt="Table: Fix for real load (Sampling 0.01–0.1, Real storage, STORAGE_THROTTLE_ENABLED, Collector in between)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Fix for real load -->
 | Lever                    | Effect                                                                    |
 |--------------------------|---------------------------------------------------------------------------|
 | Sampling 0.01–0.1        | 10–100× fewer spans; decided once at the edge (see [Q2](#qa-head-sampling-who-decides)) |
 | Real storage             | `STORAGE_TYPE=elasticsearch`/`cassandra3` with a TTL (e.g. 7 days) instead of a span cap |
 | `STORAGE_THROTTLE_ENABLED` | bounds concurrent storage writes and queues/drops beyond it instead of overloading the store |
 | Collector in between     | buffering, batching, tail sampling ([Q4](#qa-tail-sampling-pipeline))       |
+
+</details>
 
 - ***Monitor*** — Zipkin's own collector metrics (spans received/dropped), exporter failures in service logs, heap
   on the Zipkin JVM.
@@ -208,12 +229,19 @@ work handed to an executor, a Reactor chain?**
   traces and lose the end-to-end latency picture.
 - ***Fixes*** (Micrometer context-propagation library, as of 2026):
 
+<img src="images/tables/README/fixes-micrometer-context-propagation-library-as-of.webp" width="700" alt="Table: Fixes (Micrometer context-propagation library, as of 2026) (Spring TaskExecutor / @Async, Plain ExecutorService, Reactor (gateway, WebClient), Kafka/JMS/async messaging)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Fixes (Micrometer context-propagation library, as of 2026) -->
 | Boundary                         | Fix                                                                                         |
 |----------------------------------|---------------------------------------------------------------------------------------------|
 | Spring `TaskExecutor` / `@Async` | `ContextPropagatingTaskDecorator` on the executor                                           |
 | Plain `ExecutorService`          | wrap tasks with a `ContextSnapshot` captured on the calling thread                          |
 | Reactor (gateway, `WebClient`)   | `spring.reactor.context-propagation=auto` — restores thread-locals from the Reactor context |
 | Kafka/JMS/async messaging        | instrumented templates/listeners put `traceparent` in message headers                       |
+
+</details>
 
 - ***How to spot it*** — a trace that ends at a client call with nothing below it, while Zipkin shows the
   downstream span in another trace with the same timestamp. Grep the service log: the downstream line carries a
@@ -262,12 +290,19 @@ internal API.***
 
 - ***Risks***:
 
+<img src="images/tables/README/risks.webp" width="700" alt="Table: Risks (Internal API, Support window, Escapes governance, Two Boot lines in one build)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Risks -->
 | Risk                     | Why here                                                                                                                         |
 |--------------------------|----------------------------------------------------------------------------------------------------------------------------------|
 | Internal API             | `zipkin2.server.internal.*` can change in any Zipkin release; the bootstrap copies `ZipkinServer`'s and must track it by hand        |
 | Support window           | Boot 3.5 is the last 3.x line and its OSS support runs out in 2026 — check the Spring Boot support calendar; after that, fixes come only through Zipkin's own releases |
 | Escapes governance       | no `<parent>`, own Boot 3.5.12 — the repo's BOM, dependency convergence and version rules don't apply; CVE fixes in Netty/Armeria/Jackson arrive only when Zipkin ships |
 | Two Boot lines in one build | developers copy patterns between modules that don't apply to Boot 3.5 (property names, packages moved in Boot 4)            |
+
+</details>
 
 - ***Options***:
   1. ***Run Zipkin's released jar/container*** — same server, no custom code, upgrades are a version bump; Eureka

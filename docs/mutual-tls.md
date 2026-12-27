@@ -32,6 +32,11 @@ All key and trust material sits in one Spring Boot **SSL bundle** per service, n
 with it is one property. The work is on the calling side, because this stack has five different HTTP clients, and each
 one gets the bundle in its own way:
 
+<img src="images/tables/mutual-tls/which-client-sends-which-certificate.webp" width="860" alt="Table: Which client sends which certificate (every service → eureka-server, eureka-server → the other nodes, gateway-service → user, order, product, admin-server → every service, itself included, order-service → …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Which client sends which certificate -->
 | Caller → called service                                | Certificate | How the client gets it                                                                                                                                                          |
 |--------------------------------------------------------|-------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | every service → `eureka-server`                        | yes         | a `RestClientDiscoveryClientOptionalArgs` bean ([`EurekaClientTlsConfig`](../order-service/src/main/java/com/learning/discovery/order/config/EurekaClientTlsConfig.java), one per module), [step 6](#step-6) |
@@ -42,6 +47,8 @@ one gets the bundle in its own way:
 | `zipkin-server` → `eureka-server`                      | none        | only trusts the CA, through the JVM's trust store ([`DevCaTrust`](../zipkin-server/src/main/java/com/learning/discovery/zipkin/DevCaTrust.java)), [step 8](#step-8)              |
 | browser, curl → any service                            | none        | import `certs/out/ca.crt`, or click through the warning                                                                                                                         |
 | browser, curl → gateway                                | none        | plain HTTP on port 8080, see [Beyond this demo](#beyond)                                                                                                                        |
+
+</details>
 
 <a id="steps"></a>
 
@@ -233,12 +240,19 @@ app:
       required-paths: []                         # eureka-server: ["/eureka/peerreplication/**"]
 ```
 
+<img src="images/tables/mutual-tls/step-9-decide-by-certificate-subject-who-may-call.webp" width="700" alt="Table: Step 9: decide by certificate subject who may call (a certificate whose subject is listed, a certificate with any other subject, none, on a path in required-paths, none, on any other path)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Step 9: decide by certificate subject who may call -->
 | The request arrives with                | Result                                                                            |
 |-----------------------------------------|-----------------------------------------------------------------------------------|
 | a certificate whose subject is listed   | goes on to Spring Security, where the login is still checked                      |
 | a certificate with any other subject    | `403 client certificate subject not allowed: CN=…`, and a warning in the log      |
 | none, on a path in `required-paths`     | `403 client certificate required`                                                 |
 | none, on any other path                 | goes on to Spring Security                                                        |
+
+</details>
 
 Some details worth knowing when you explain or copy the filter:
 
@@ -302,6 +316,11 @@ the gateway.
 
 ## <span style="color:hsl(0,80%,58%)">4. ⚠️ <a name="h-04-error-messages-and-surprises"><img src="images/icons/heading/mutual-tls/04-error-messages-and-surprises.svg" height="36" align="middle" alt="Error messages and surprises"></a></span>
 
+<img src="images/tables/mutual-tls/error-messages-and-surprises.webp" width="860" alt="Table: Error messages and surprises (PKIX path building failed, unable to find valid certification path, No subject alternative names matching …, 403 client certificate subject not allowed, handshake alert …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Error messages and surprises -->
 | You see                                                                | Why                                                                                                          | What to do                                                                                                          |
 |------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
 | `PKIX path building failed`, `unable to find valid certification path` | the caller doesn't trust the CA                                                                              | check that this client uses the bundle (steps 6 to 8); after running the script again, rebuild and restart everything, because it creates a new CA |
@@ -311,6 +330,8 @@ the gateway.
 | `400` from a URL that used to work                                     | it still says `http://`                                                                                      | change bookmarks, Postman and scripts to `https://`                                                                 |
 | the browser warns about the dashboards or Swagger UI                   | it doesn't know the private CA                                                                               | import `certs/out/ca.crt`, or click through; if it offers to pick a certificate, cancel                             |
 | `Cannot clean connections … Client instance has been closed`           | a race in Eureka's own `EurekaJersey3ClientImpl` when a node shuts down                                      | nothing, it is harmless                                                                                             |
+
+</details>
 
 Two things fail **silently**:
 

@@ -45,6 +45,11 @@ tells the registry it is alive, and the admin dashboard asks every service how i
 
 <img src="images/diagrams/readme-01-modules.jpg" width="689" alt="Modules">
 
+<img src="images/tables/README/modules.webp" width="860" alt="Table: Modules (eureka-server, user-service, order-service, product-service, gateway-service, admin-server, zipkin-server)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Modules -->
 | Module (README)                                | Port               | What it does                                                                                         | API and UI                                                                                                                    |
 |------------------------------------------------|--------------------|------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------|
 | [`eureka-server`](eureka-server/README.md)     | 8761–8763 (https)  | the registry: one module, started two or three times, each node copying to the others                | https://localhost:8761                                                                                                        |
@@ -54,6 +59,8 @@ tells the registry it is alive, and the admin dashboard asks every service how i
 | [`gateway-service`](gateway-service/README.md) | 8080 (http)        | the one address clients need; routes `/api/users/**`, `/api/orders/**`, `/api/products/**`           | http://localhost:8080/swagger-ui.html, with one entry per service                                                            |
 | [`admin-server`](admin-server/README.md)       | 8084 (https)       | Spring Boot Admin: health, metrics, logs and log levels of every service                             | https://localhost:8084                                                                                                        |
 | [`zipkin-server`](zipkin-server/README.md)     | 9411 (http)        | optional: collects traces, so one request can be followed across services                            | http://localhost:9411                                                                                                         |
+
+</details>
 
 The login is `admin` / `admin` everywhere ([section 6](#security-and-sba-features)). An Insomnia collection with the
 gateway requests is in [`gateway-service/insomnia_collection.json`](gateway-service/insomnia_collection.json), and
@@ -67,8 +74,9 @@ The registry goes first, because everyone else registers with it. The Spring ser
 so their order doesn't matter. Zipkin tries only for a moment: started before the registry, it collects traces as usual
 but never appears on the Eureka dashboard.
 
-You need Docker: `user-service`, `order-service` and `product-service` each start their own Postgres from the
-`docker-compose.yaml` in their folder (host ports 5434, 5433 and 5436).
+You need Docker: `user-service`, `order-service` and `product-service` share one Postgres from
+[docker-compose.yml](docker-compose.yml) (`localhost:5432`, database `postgres`, `admin` / `admin`), each with its own
+schema. The first one to start brings it up.
 
 ```bash
 cd learning-spring-cloud
@@ -89,8 +97,8 @@ mvn -pl zipkin-server spring-boot:run &      # optional: tracing UI
 ```
 
 To run jars instead, build with `mvn clean package` and use `java -jar`. The jar doesn't start Docker Compose, so start
-each database yourself, for example `docker compose -f order-service/docker-compose.yaml up -d`. The three services then
-find it through the default `DB_URL` in their `application.yml`; override `DB_URL`, `DB_USER` and `DB_PASSWORD` for
+the database yourself with `docker compose up -d postgres`. The three services then
+find it through the defaults in their `application.yml`; override `POSTGRES_HOST`, `POSTGRES_USER` and `POSTGRES_PASSWORD` for
 another database.
 
 <a id="verify"></a>
@@ -239,12 +247,19 @@ Every module is protected by HTTP Basic with one shared user, `admin` / `admin`.
 `ACTUATOR_PASSWORD` to change it, with the same values for every module, because the services also use it to log in to
 each other:
 
+<img src="images/tables/README/passwords-who-may-log-in.webp" width="700" alt="Table: Passwords: who may log in (you → gateway → service, order-service → user-service, any service → eureka-server, admin-server → any service)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Passwords: who may log in -->
 | Call                               | Where the credentials come from                                                                                                            |
 |------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------|
 | you → gateway → service            | your `Authorization` header. The gateway checks it and passes it on unchanged, and the service checks it again                              |
 | `order-service` → `user-service`   | `order-service`'s own configuration. `user-service` sees `order-service`'s login, not yours                                                |
 | any service → `eureka-server`      | the registry URL, `https://admin:admin@localhost:8761/eureka/`                                                                             |
 | `admin-server` → any service       | the registry. Each instance publishes `user.name` and `user.password` in its Eureka metadata, and `admin-server` reads them from there     |
+
+</details>
 
 A few paths need no login: `/actuator/health` and `/actuator/info` for probes, and Swagger UI with the API
 descriptions. Each module lists its own under `app.security.public-paths` in `application.yml`.
@@ -274,12 +289,19 @@ Each side of a call shows its certificate to the other. That is **mutual TLS** (
 
 Who may call whom follows from the arrows in [section 1](#modules):
 
+<img src="images/tables/README/who-may-call-whom-follows-from-the-arrows-in-secti.webp" width="700" alt="Table: Who may call whom follows from the arrows in section 1 (eureka-server, user-service, order-service, product-service, admin-server)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Who may call whom follows from the arrows in section 1 -->
 | Called service                     | Certificates it accepts                              |
 |------------------------------------|------------------------------------------------------|
 | `eureka-server`                    | all six services                                     |
 | `user-service`                     | `gateway-service`, `order-service`, `admin-server`   |
 | `order-service`, `product-service` | `gateway-service`, `admin-server`                    |
 | `admin-server`                     | itself                                               |
+
+</details>
 
 **A caller without a certificate is still let in**, and then has to log in as usual. Browsers and `curl` have none, and
 neither has `zipkin-server`. The one exception is replication between registry nodes, where a certificate is required.
@@ -331,6 +353,11 @@ Boot exposes only `health` over HTTP. Each module lists what it adds in `managem
 "All" means the six Spring Boot modules. `zipkin-server` isn't one of them: it runs Zipkin's own server, without
 Spring Boot Actuator.
 
+<img src="images/tables/README/actuator-endpoints.webp" width="671" alt="Table: Actuator endpoints (health, info, metrics, env, refresh, configprops, beans, mappings, loggers, logfile, threaddump, heapdump, httpexchanges, auditevents, startup, sbom, quartz, shutdown, restart, jolokia, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Actuator endpoints -->
 | Endpoint                   | What it shows or does                                         | Page in Spring Boot Admin | What makes it work here                                                           | Exposed by        |
 |----------------------------|---------------------------------------------------------------|---------------------------|-----------------------------------------------------------------------------------|-------------------|
 | `health`                   | up or down, with details and the liveness and readiness probes | Details                  | `show-details: always`, `probes.enabled: true`; order adds two checks of its own  | all, public       |
@@ -358,10 +385,16 @@ Spring Boot Actuator.
 | `flyway`                   | database migrations                                           | Flyway                    | user and product migrate with Flyway too, but don't expose the endpoint           | order             |
 | `gateway`                  | the routes and filters                                        | Gateway                   | Spring Cloud Gateway                                                              | gateway           |
 
+</details>
+
 The small badges in the application list come from Eureka metadata instead: `tags.environment` (set with `APP_ENV`) and
 `tags.tier`.
 
 Boot and Spring Cloud have more endpoints that no module exposes. Add the name to `exposure.include` to turn one on:
+
+<img src="images/tables/README/endpoint-what-it-shows-or-does-needs.webp" width="700" alt="Table: Endpoint, What it shows or does, Needs (conditions, prometheus, serviceregistry, features, pause, resume, busrefresh, busenv, liquibase, integrationgraph)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
 
 | Endpoint                                          | What it shows or does                                                        | Needs                                                                          |
 |---------------------------------------------------|------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
@@ -371,6 +404,8 @@ Boot and Spring Cloud have more endpoints that no module exposes. Add the name t
 | `features`, `pause`, `resume`                     | Spring Cloud features in use; stop and start the context                     | Spring Cloud Commons and Context                                               |
 | `busrefresh`, `busenv`                            | send a refresh or a changed value to every instance                          | Spring Cloud Bus                                                               |
 | `liquibase`, `integrationgraph`                   | Liquibase changes; Spring Integration components                             | those libraries                                                                |
+
+</details>
 
 <a id="tests"></a>
 
@@ -420,6 +455,11 @@ pods one name and spreads the traffic. That's why you meet Eureka far less often
 
 ![Microservices concerns: Spring Cloud/Netflix OSS vs Kubernetes](docs/images/microservices-concerns-comparison.png)
 
+<img src="images/tables/README/where-this-fits-spring-cloud-netflix-oss-vs-kubern.webp" width="860" alt="Table: Where this fits: Spring Cloud/Netflix OSS vs Kubernetes (Configuration Management, Service Discovery, Load Balancing, API Gateway, Service Security, Centralized Logging, Centralized Metrics, Distributed …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Where this fits: Spring Cloud/Netflix OSS vs Kubernetes -->
 | Microservices Concern              | Spring Cloud & Netflix OSS              | Kubernetes                                         |
 |------------------------------------|-----------------------------------------|----------------------------------------------------|
 | Configuration Management           | Config Server, Consul, Netflix Archaius | Kubernetes ConfigMap & Secrets                     |
@@ -435,6 +475,8 @@ pods one name and spreads the traffic. That's why you meet Eureka far less often
 | Packaging, Deployment & Scheduling | Spring Boot                             | Docker/Rkt, Kubernetes Scheduler & Deployment      |
 | Job Management                     | Spring Batch                            | Kubernetes Jobs & Scheduled Jobs                   |
 | Singleton Application              | Spring Cloud Cluster                    | Kubernetes Pods                                    |
+
+</details>
 
 <a id="faq"></a>
 
@@ -566,6 +608,11 @@ it?**
 
 About **three minutes** after a crash. Four delays add up, because each step works on its own clock:
 
+<img src="images/tables/README/faq.webp" width="700" alt="Table: FAQ (the registry removes the entry: a lease of 2 × 30 s, plus the 30 s sweep (12.1), the registry's response cache still serves the old list (response-cache-update-interval-ms), the gateway fetches the …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: FAQ -->
 | Step                                                                                             | Up to     |
 |--------------------------------------------------------------------------------------------------|-----------|
 | the registry removes the entry: a lease of 2 × 30 s, plus the 30 s sweep ([12.1](#faq-port-change)) | 90 s   |
@@ -573,6 +620,8 @@ About **three minutes** after a crash. Four delays add up, because each step wor
 | the gateway fetches the changes (`registry-fetch-interval-seconds`)                              | 30 s      |
 | the load balancer's own instance cache expires (`spring.cloud.loadbalancer.cache.ttl`)           | 35 s      |
 | **together**                                                                                     | **185 s** |
+
+</details>
 
 After a clean shutdown the first row disappears, because the instance removes itself. About a minute and a half
 remains, and [12.13](#faq-zero-error-rolling-deploy) deals with that.
@@ -602,6 +651,10 @@ Three things make that so:
 
 The redesign separates the users, the services and the operators, who share one login today:
 
+<img src="images/tables/README/concern-now-target.webp" width="700" alt="Table: Concern, Now, Target (End-user login, Service to service, Actuator, SBA to actuator, Transport)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | Concern            | Now                                                                       | Target                                                                                                                    |
 |--------------------|---------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------|
 | End-user login     | Basic, forwarded to every service                                         | OAuth2/OIDC login at the gateway, which relays a token; each service checks signature, audience and expiry of the JWT     |
@@ -609,6 +662,8 @@ The redesign separates the users, the services and the operators, who share one 
 | Actuator           | the same user; `shutdown` and `env` changes allowed                       | a separate port and network, its own credentials, and neither of those two outside development                            |
 | SBA to actuator    | plaintext password in the registry                                        | `admin-server` keeps the credential itself (`spring.boot.admin.instance-auth.*` or a secret store)                        |
 | Transport          | mTLS between services, plain HTTP at the gateway                          | TLS at the gateway too, and certificates from a mesh or cert-manager instead of a script                                  |
+
+</details>
 
 The rule to remember: registry metadata is for discovery, not for secrets. Assume every client can read all of it.
 
@@ -710,12 +765,19 @@ never fewer than three:
 
 The alternatives compare like this:
 
+<img src="images/tables/README/the-alternatives-compare-like-this.webp" width="700" alt="Table: The alternatives compare like this (plain SIGTERM (today), retries only, out of service, wait, stop, plus a retry, shorter cache intervals)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: The alternatives compare like this -->
 | Approach                                | Errors the client sees              | Extra time per instance | Cost                             |
 |-----------------------------------------|-------------------------------------|-------------------------|----------------------------------|
 | plain `SIGTERM` (today)                 | a third of the calls for about 1.5 min | none                 | none                             |
 | retries only                            | mostly hidden, some requests slower | none                    | more load; not safe for `POST`   |
 | out of service, wait, stop, plus a retry | almost none                        | about 100 s             | work in the deployment script    |
 | shorter cache intervals                 | the same, for a shorter time        | a shorter wait          | more traffic to the registry     |
+
+</details>
 
 On Kubernetes the same idea is a `preStop` hook that marks the instance out of service and sleeps before `SIGTERM`
 arrives. During a deployment, watch the gateway's 5xx rate per route and how often `user: null` is returned.
@@ -732,11 +794,17 @@ each module, not a rewrite.
 Running Eureka inside the cluster for good is possible, but then two systems decide who is healthy: Kubernetes with
 its readiness checks, and Eureka with its heartbeats. They will disagree during exactly the incidents you care about.
 
+<img src="images/tables/README/option-how-for-against.webp" width="700" alt="Table: Option, How, For, Against (A. Eureka in the cluster, B. Spring Cloud Kubernetes discovery, C. Plain Service DNS)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | Option                               | How                                                                | For                                                          | Against                                                                                              |
 |--------------------------------------|--------------------------------------------------------------------|--------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
 | A. Eureka in the cluster             | a StatefulSet of 3, peers found through a headless Service         | no code change; VMs and pods share one registry              | two opinions on health; pod addresses must be reachable from the VMs; you still run Eureka           |
 | B. Spring Cloud Kubernetes discovery | swap the Eureka client starter for the Kubernetes one              | `lb://` and `@LoadBalanced` keep working, and SBA can use it | needs permission to read Services and Endpoints; names become lowercase                              |
 | C. Plain Service DNS                 | `https://user-service:8081`, no load balancer in the client        | no discovery library; only ready pods get traffic            | balances per connection, so a long-lived one sticks to a pod; no retry on the next instance; the certificates must list the Service names |
+
+</details>
 
 **The plan**, starting with the services that call no others, and with a way back at every step:
 

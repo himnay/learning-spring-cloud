@@ -45,11 +45,18 @@ k6 run -e BASE_URL=http://localhost:8080 -e ACTUATOR_USER=ops -e ACTUATOR_PASSWO
 
 A **VU** is a virtual user: it sends its requests one after another, waits a second, and starts again.
 
+<img src="images/tables/README/run.webp" width="700" alt="Table: Run (smoke (default), load, stress)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Run -->
 | Profile           | VUs                   | Duration |
 |-------------------|-----------------------|----------|
 | `smoke` (default) | 1                     | 30 s     |
 | `load`            | ramp 0 → 20 → 0       | 2 min    |
 | `stress`          | ramp 0 → 50 → 100 → 0 | 3.5 min  |
+
+</details>
 
 **What one round does:** `GET /api/users`, `/api/users/{id}`, `/api/products`, `/api/orders` and `/api/orders/{id}/with-user`,
 with IDs from the seed data.
@@ -142,6 +149,11 @@ production?**
 
 - ***They measure a warm cache on a contended laptop, not the system under production conditions.***
 
+<img src="images/tables/README/q-a.webp" width="860" alt="Table: Q&amp;A (Order IDs 101–106 only, 5 users, tiny tables, One shared credential, Basic auth with an in-memory user, k6 and the whole stack on one machine, 100 % trace sampling, Short runs, cold JVMs)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Q&A -->
 | Assumption in the script                    | Effect on results                                                                                                                               | Fix                                                                       |
 |---------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
 | Order IDs 101–106 only                      | `OrderService.findById` is `@Cacheable` and the cache is pre-warmed by `OrderCacheRefresher` → ~100 % hits, Postgres barely touched (`orders.db.reads` stays flat) | IDs from a realistic distribution over a large seeded data set           |
@@ -151,6 +163,8 @@ production?**
 | k6 and the whole stack on one machine       | load generator, ~10 JVMs, 3 Postgres containers share CPU — you measure CPU contention                                                          | load generator on separate hardware; watch k6's own CPU                   |
 | 100 % trace sampling                        | span creation and export cost included                                                                                                          | production sampling rate                                                  |
 | Short runs, cold JVMs                       | JIT warm-up and the first cache refresh land inside the measurement                                                                             | warm-up stage excluded from thresholds                                    |
+
+</details>
 
 - ***What the current test is good for*** — a smoke/regression gate (routing, auth, discovery, trace propagation
   working end to end) — not a capacity number.
@@ -169,6 +183,11 @@ bottleneck by relieving it and re-running — one variable at a time.***
     state.
 - ***What to watch per hop (USE: utilisation, saturation, errors)***:
 
+<img src="images/tables/README/what-to-watch-per-hop-use-utilisation-saturation-e.webp" width="700" alt="Table: What to watch per hop (USE: utilisation, saturation, errors) (gateway (Netty), order-service (Tomcat), DB-backed services, Postgres, Eureka)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: What to watch per hop (USE: utilisation, saturation, errors) -->
 | Hop                         | Saturation signal                                                                                     |
 |-----------------------------|-------------------------------------------------------------------------------------------------------|
 | gateway (Netty)             | event-loop CPU, pending connections, 5xx/504                                                         |
@@ -176,6 +195,8 @@ bottleneck by relieving it and re-running — one variable at a time.***
 | DB-backed services          | HikariCP active connections at the pool max (10 by default) and connection wait time                  |
 | Postgres                    | CPU, locks, slow queries                                                                              |
 | Eureka                      | not on the request path — should stay flat; if not, something is fetching per request                 |
+
+</details>
 
 - ***Find the knee*** — throughput grows linearly with offered rate until a resource saturates; past it, latency
   climbs and `dropped_iterations` appears. Little's law tells you which pool fills first: concurrency =
@@ -202,10 +223,17 @@ a hypothesis test, not "see what happens".***
   section), `PROFILE=load` or an arrival-rate scenario, kill one instance at a recorded timestamp.
 - ***Hypothesis per kill mode***:
 
+<img src="images/tables/README/hypothesis-per-kill-mode.webp" width="700" alt="Table: Hypothesis per kill mode (kill -9 (crash), SIGTERM (graceful))">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Hypothesis per kill mode -->
 | Kill mode           | What callers see                                                                                                    | Expected window                                                                                       |
 |---------------------|---------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
 | `kill -9` (crash)   | ~50 % of user calls go to the dead instance (round robin over 2) until every cache drops it                         | lease ~60 s + sweep ≤ 30 s + server response cache + client fetch + LB cache ≈ up to ~3 min ([eureka-server Q2](../eureka-server/README.md#qa-crash-eviction-timeline)) |
 | SIGTERM (graceful)  | in-flight requests finish; new connections are refused during drain, then deregistration                            | drain + ~95 s of cache layers ([root FAQ 12.13](../README.md#faq-zero-error-rolling-deploy))            |
+
+</details>
 
   - Gateway routes → client-visible 5xx (no `Retry` filter). `/with-user` → still `200`, `user: null` — only visible
     with the body check from [Q2](#qa-blind-checks-thresholds).

@@ -29,11 +29,18 @@ What all services share (registry, passwords, certificates, build) is in the [ro
 
 ## <span style="color:hsl(330,80%,58%)">1. 🧭 <a name="h-01-overview-and-rest-api"><img src="images/icons/heading/README/01-overview-and-rest-api.svg" height="36" align="middle" alt="Overview and REST API"></a></span>
 
+<img src="images/tables/README/overview-and-rest-api.webp" width="700" alt="Table: Overview and REST API (GET /api/orders, GET /api/orders/{id}, GET /api/orders/{id}/with-user)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Overview and REST API -->
 | Request                          | Returns                                                | Read from                                                        |
 |----------------------------------|--------------------------------------------------------|------------------------------------------------------------------|
 | `GET /api/orders`                | all orders                                             | always Postgres                                                  |
 | `GET /api/orders/{id}`           | one order, or `404`                                    | the [cache](#caching), then Postgres                             |
 | `GET /api/orders/{id}/with-user` | the order and the user who placed it                   | the same, plus a [call to `user-service`](#calling-user-service) |
+
+</details>
 
 All three need the login. Errors come back as `application/problem+json`, the standard format for HTTP errors, from
 [`ApiExceptionHandler`](src/main/java/com/learning/discovery/order/controller/ApiExceptionHandler.java). The API can be
@@ -51,6 +58,10 @@ public record OrderWithUser(Order order, UserSummary user) {}         // the ans
 
 <details><summary>Dependencies (as of 2026)</summary>
 
+<img src="images/tables/README/for-dependency-in-pom-xml.webp" width="700" alt="Table: For, Dependency in pom.xml (web, registry, database, local database, cache, login and sessions, operations, tests)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | For                 | Dependency in [pom.xml](pom.xml)                                                                                    |
 |---------------------|----------------------------------------------------------------------------------------------------------------------|
 | web                 | `spring-boot-starter-webmvc`, `springdoc-openapi-starter-webmvc-ui`                                                  |
@@ -61,6 +72,8 @@ public record OrderWithUser(Order order, UserSummary user) {}         // the ans
 | login and sessions  | `spring-boot-starter-security`, `spring-boot-starter-session-jdbc`                                                   |
 | operations          | `spring-boot-starter-actuator`, `spring-boot-starter-quartz`, `spring-boot-starter-opentelemetry`, `jolokia-support-springboot` |
 | tests               | `spring-boot-starter-webmvc-test`, `spring-boot-starter-security-test`, `spring-boot-testcontainers`, `testcontainers-postgresql` |
+
+</details>
 
 Spring Boot 4.1.2 and Spring Cloud 2025.1.4; all versions [come from the parent](../README.md#parent--bom-chain).
 
@@ -86,16 +99,15 @@ curl https://localhost:8082/actuator/health          # public
 
 ### The database starts by itself
 
-When the service starts, `spring-boot-docker-compose` runs [docker-compose.yaml](docker-compose.yaml), waits for
+When the service starts, `spring-boot-docker-compose` runs [docker-compose.yml](../docker-compose.yml), waits for
 Postgres 18 and reads the address and login from the running container. That's why there is no database URL to
-configure. When the service stops, the container stops too, and is reused next time.
+configure. The container keeps running when the service stops, because `user-service` and `product-service` use it too.
 
-- **Port 5433** on the host, so it doesn't collide with a local Postgres on 5432. Database, user and password are all
-  `orders`.
-- **To start over with fresh data:** `docker compose -f order-service/docker-compose.yaml down`. Flyway creates and
-  fills the tables again at the next start.
+- **`localhost:5432`**, database `postgres`, user and password `admin`. The tables are in the schema `order_service`.
+- **To start over with fresh data:** `docker compose down` in the repo root. This removes the tables of all three
+  services; Flyway creates and fills them again at the next start.
 - **With `java -jar`** nothing starts the container, because the jar doesn't contain that library. The service then uses
-  `DB_URL`, `DB_USER` and `DB_PASSWORD`, which default to the same database on port 5433.
+  `POSTGRES_HOST`, `POSTGRES_USER` and `POSTGRES_PASSWORD`, which default to the same database.
 
 The path to the compose file, `order-service/docker-compose.yaml`, is relative to the **repo root**. The `pom.xml` sets
 that as the working directory for `spring-boot:run`, and IDE run configurations use it anyway. The log file
@@ -113,11 +125,22 @@ field names: `userId` becomes `user_id`.
 
 **Flyway owns the tables.** It runs these files once each, in order, before the application touches the database:
 
+<img src="images/tables/README/persistence-spring-data-jdbc-flyway.webp" width="700" alt="Table: Persistence: Spring Data JDBC + Flyway (V1__create_orders.sql, V2__seed_orders.sql, V3__spring_session.sql)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Persistence: Spring Data JDBC + Flyway -->
 | Migration                                                                        | What it does                                                                                                  |
 |----------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
 | [V1__create_orders.sql](src/main/resources/db/migration/V1__create_orders.sql)   | creates `orders`, with a check that `quantity` is above 0; ids are given by hand, there is no sequence         |
 | [V2__seed_orders.sql](src/main/resources/db/migration/V2__seed_orders.sql)       | inserts the six orders below                                                                                  |
 | [V3__spring_session.sql](src/main/resources/db/migration/V3__spring_session.sql) | creates the tables for [browser sessions](#security), copied from Spring Session; that's why `spring.session.jdbc.initialize-schema` is `never` |
+
+</details>
+
+<img src="images/tables/README/id-user-id-product-quantity.webp" width="700" alt="Table: id, user_id, product, quantity (101, 102, 103, 104, 105, 106)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
 
 | id  | user_id | product  | quantity |
 |-----|---------|----------|----------|
@@ -127,6 +150,8 @@ field names: `userId` becomes `user_id`.
 | 104 | 3       | Laptop   | 1        |
 | 105 | 2       | Headset  | 2        |
 | 106 | 3       | Webcam   | 1        |
+
+</details>
 
 The users 1 to 3 exist in `user-service`, so `/with-user` finds them.
 
@@ -156,12 +181,19 @@ gone 10 minutes after it was last written, with statistics.
 Because each refresh restarts the 10 minutes. The two numbers together decide what happens to an order when it changes
 in the database:
 
+<img src="images/tables/README/why-refresh-every-5-minutes-if-entries-live-for-10.webp" width="700" alt="Table: Why refresh every 5 minutes if entries live for 10? (stays the same, is updated, is deleted, can't be read any more, because the job stopped)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Why refresh every 5 minutes if entries live for 10? -->
 | The row …                 | … in the cache                                                                                |
 |---------------------------|-----------------------------------------------------------------------------------------------|
 | stays the same            | never expires, because it is written again every 5 minutes                                    |
 | is updated                | is out of date for at most 5 minutes                                                          |
 | is deleted                | isn't written again, and disappears 10 minutes after the last refresh that saw it             |
 | can't be read any more, because the job stopped | expires after 10 minutes; from then on requests go to Postgres          |
+
+</details>
 
 This works for a small table. [Q2](#qa-refresher-at-scale) shows what happens with 5 million rows.
 
@@ -263,11 +295,18 @@ and without it the service isn't ready. [Q3](#qa-postgres-outage-readiness) disc
 
 **Metrics** (`/actuator/metrics/{name}`):
 
+<img src="images/tables/README/metrics-actuator-metrics-name.webp" width="700" alt="Table: Metrics (/actuator/metrics/{name}) (orders.cache.refresh, orders.db.reads{op=findAll|findById}, cache.gets{result=hit|miss}, cache.size)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Metrics (/actuator/metrics/{name}) -->
 | Metric                                       | Type                     | Meaning                                                           |
 |----------------------------------------------|--------------------------|-------------------------------------------------------------------|
 | `orders.cache.refresh`                       | Timer                    | duration/count of each `OrderCacheRefresher` run                  |
 | `orders.db.reads{op=findAll\|findById}`      | Counter                  | reads that reached Postgres — `findById` only counts cache misses |
 | `cache.gets{result=hit\|miss}`, `cache.size` | Caffeine (`recordStats`) | built-in cache statistics                                         |
+
+</details>
 
 Compare `orders.db.reads` for `findById` with the number of requests to see how well the cache works.
 
@@ -289,6 +328,11 @@ mvn -pl order-service verify      # needs Docker for the integration test, but n
 **[`OrderControllerTest`](src/test/java/com/learning/discovery/order/controller/OrderControllerTest.java)** starts only
 the web layer, with the real security rules. The service and `UserClient` are mocks:
 
+<img src="images/tables/README/tests.webp" width="860" alt="Table: Tests (getOrdersReturnsSeedList, getOrderByIdReturnsMatch, getOrderByUnknownIdReturns404ProblemDetail, nonNumericIdReturns400ProblemDetail, getOrderWithUserEnrichesFromUserService, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Tests -->
 | Test                                                        | Checks                                                                        |
 |-------------------------------------------------------------|-------------------------------------------------------------------------------|
 | `getOrdersReturnsSeedList`                                  | `GET /api/orders` → 200, 3 items, first product `Keyboard`                    |
@@ -300,6 +344,8 @@ the web layer, with the real security rules. The service and `UserClient` are mo
 | `getOrdersWithoutCredentialsReturns401`                     | `@WithAnonymousUser` + `Accept: application/json` → 401                       |
 | `unexpectedExceptionReturns500ProblemDetailWithoutStackTrace` | `fetchUser` throws → 500 ProblemDetail with a generic `detail`, no internals |
 
+</details>
+
 **[`UserClientTest`](src/test/java/com/learning/discovery/order/client/UserClientTest.java)** runs the real load
 balancer against a registry without any `user-service`, and expects "no user" instead of an exception.
 
@@ -308,6 +354,10 @@ check who may call: an allowed certificate, a wrong one, and none.
 
 **[`OrderServiceApplicationIT`](src/test/java/com/learning/discovery/order/OrderServiceApplicationIT.java)** starts the
 whole service with a throwaway Postgres from Testcontainers, so the Flyway migrations are tested too:
+
+<img src="images/tables/README/test-checks.webp" width="860" alt="Table: Test, Checks (fullStackReturnsFlywaySeededOrdersOverHttp, schedulerWarmsOrdersCacheOnStartup, unknownOrderReturns404, ordersWithoutCredentialsReturns401, wrongPasswordReturns401, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
 
 | Test                                         | Checks                                                                                                                                                                   |
 |----------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -326,22 +376,31 @@ whole service with a throwaway Postgres from Testcontainers, so the Flyway migra
 | `openApiSpecIsPublicAndDeclaresBasicAuth`    | anonymous `/v3/api-docs` → `basicAuth` scheme, server URL `/`, documented 404 on `/api/orders/{id}`                                                                      |
 | `swaggerUiIsPublic`                          | anonymous `/swagger-ui.html` → 2xx                                                                                                                                       |
 
+</details>
+
 <a id="gotchas"></a>
 
 ## <span style="color:hsl(220,80%,62%)">9. 🛠️ <a name="h-09-gotchas-and-troubleshooting"><img src="images/icons/heading/README/09-gotchas-and-troubleshooting.svg" height="36" align="middle" alt="Gotchas and troubleshooting"></a></span>
 
+<img src="images/tables/README/gotchas-and-troubleshooting.webp" width="738" alt="Table: Gotchas and troubleshooting (No Docker Compose file found / … docker-compose.yaml does not exist, Bind for 0.0.0.0:5432 failed: port is already allocated, No host port mapping found / datasource not …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Gotchas and troubleshooting -->
 | Symptom                                                                           | Cause                                                                                                                                            | Fix                                                                                                                      |
 |-----------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
 | `No Docker Compose file found` / `… docker-compose.yaml does not exist`           | Started with a working directory other than the repo root (e.g. the module, `$MODULE_WORKING_DIR$`)                                              | Set the run config's working directory to the project root, or override `spring.docker.compose.file=docker-compose.yaml` |
-| `Bind for 0.0.0.0:5433 failed: port is already allocated`                         | Another/stale container (often from a different Compose project) holds 5433                                                                      | `docker ps --filter publish=5433`, then `docker rm -f <id>`; or `docker compose down` in the directory that started it   |
-| `No host port mapping found` / datasource not configured                          | The compose service publishes no host port, so Boot can't build a JDBC URL                                                                       | Keep `ports: - "5433:5432"` in [docker-compose.yaml](docker-compose.yaml)                                                |
-| Startup fails connecting to Docker                                                | Docker daemon not running                                                                                                                        | Start Docker; under `spring-boot:run`/IDE compose support aborts startup — the `DB_URL` fallback only applies to `java -jar` |
+| `Bind for 0.0.0.0:5432 failed: port is already allocated`                         | Another/stale container (often from a different Compose project) holds 5432                                                                      | `docker ps --filter publish=5432`, then `docker rm -f <id>`; or `docker compose down` in the directory that started it   |
+| `No host port mapping found` / datasource not configured                          | The compose service publishes no host port, so Boot can't build a JDBC URL                                                                       | Keep `ports: - "5432:5432"` in [docker-compose.yml](../docker-compose.yml)                                                |
+| Startup fails connecting to Docker                                                | Docker daemon not running                                                                                                                        | Start Docker; under `spring-boot:run`/IDE compose support aborts startup — the `POSTGRES_*` fallback only applies to `java -jar` |
 | `401` on `/api/**` or actuator                                                    | Missing/wrong Basic credentials, or `ACTUATOR_USER/PASSWORD` set differently in this process vs. the caller                                      | `curl -u admin:admin …`; keep the env vars identical across all modules                                                  |
 | `/with-user` returns `"user": null`                                               | `user-service` is down, not yet known to this service (up to a minute after it starts), or rejected the credentials                              | Look for `Could not fetch user …` in the log: the message says which it was                                                |
 | SBA Sessions view empty                                                           | Only Basic-auth traffic so far — Basic creates no session                                                                                        | Log in at https://localhost:8082/login, then search username `admin`                                                      |
 | SBA has no Startup view in tests                                                  | `BufferingApplicationStartup` is only set in `main()`                                                                                            | Expected                                                                                                                 |
 | Changed `orders.cache.refresh-interval` + `/actuator/refresh`, interval unchanged | `@Scheduled(fixedRateString=…)` is resolved once when the task is registered; refresh only re-binds `@ConfigurationProperties` / `@RefreshScope` | Restart the app (SBA "Restart" works)                                                                                    |
 | Deleted a row but `GET /api/orders/{id}` still returns it                         | Cache entry lives until its 10 m TTL after the last refresh                                                                                      | Wait ≤ 10 min, or clear the `orders` cache via SBA / `DELETE /actuator/caches/orders`                                    |
+
+</details>
 
 <a id="qa"></a>
 
@@ -390,12 +449,19 @@ the hit rate with `maximumSize=1000`?**
   `lastRefreshCount: 5000000`. Nothing flags that the design no longer fits.
 - ***Fix***:
 
+<img src="images/tables/README/fix.webp" width="700" alt="Table: Fix (Drop the full refresh; let @Cacheable fill on demand, plus refreshAfterWrite with a CacheLoader bean (Boot attaches it to the CaffeineCacheManager), Warm only the hot set (e.g. orders from the last N …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Fix -->
 | Option                                                                   | Trade-off                                                                       |
 |--------------------------------------------------------------------------|---------------------------------------------------------------------------------|
 | ***Drop the full refresh; let `@Cacheable` fill on demand***, plus `refreshAfterWrite` with a `CacheLoader` bean (Boot attaches it to the `CaffeineCacheManager`) | only keys that are actually read get reloaded, asynchronously; the first read of a key is a miss |
 | Warm only the hot set (e.g. orders from the last N days, or the top N ids by access) | needs a definition of "hot"; still a query per cycle                     |
 | Page through with keyset pagination (`id > :last ORDER BY id LIMIT 1000`) | bounded memory, but still a full scan and pointless once the table ≫ cache size |
 | Event-driven invalidation (write → evict/put) instead of polling          | needs a write path and a broadcast across instances ([Q5](#qa-create-order-design)) |
+
+</details>
 
 - ***Interview point*** — a cache warmer that loads "everything" only makes sense while everything fits in the
   cache. Revisit it when `table rows / maximumSize` grows past about 1.
@@ -408,6 +474,11 @@ in the readiness group?**
 - ***Readiness turns DOWN, but nothing in this stack routes on readiness, so traffic keeps coming.*** That's lucky
   here: the cache can still serve most reads.
 
+<img src="images/tables/README/q-a.webp" width="700" alt="Table: Q&amp;A (/actuator/health/readiness, /actuator/health/liveness, /actuator/health → SBA, Eureka status, Gateway, GET /api/orders/{id}, cached id, GET /api/orders, cache misses)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Q&A -->
 | Observer                              | What it sees                                                                                                   |
 |---------------------------------------|----------------------------------------------------------------------------------------------------------------|
 | `/actuator/health/readiness`          | DOWN (`include: readinessState,db`)                                                                            |
@@ -417,6 +488,8 @@ in the readiness group?**
 | Gateway                               | keeps routing `/api/orders/**` here                                                                            |
 | `GET /api/orders/{id}`, cached id     | ***200***. Entries live 10 min after the last successful refresh, and the failed refreshes just log errors     |
 | `GET /api/orders`, cache misses       | each request blocks for Hikari's `connection-timeout` (default 30 s), then returns 500 from `ApiExceptionHandler` |
+
+</details>
 
 - ***The hidden danger is thread exhaustion, not the errors.*** 200 Tomcat threads ÷ 30 s per miss ≈ ***7 misses/s***
   before every thread is stuck waiting for a connection. After that, even cache hits queue. Set Hikari
@@ -463,12 +536,19 @@ in the readiness group?**
   ([admin-server Q8](../admin-server/README.md#qa-csrf-exemption-scope)).
 - ***Better design***:
 
+<img src="images/tables/README/better-design.webp" width="700" alt="Table: Better design (API, Browser UI, if any, Shared sessions, Keep JDBC sessions)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Better design -->
 | Need                   | Choice                                                                                           |
 |------------------------|--------------------------------------------------------------------------------------------------|
 | API                    | stateless (`SessionCreationPolicy.STATELESS`), Basic → bearer tokens; CSRF not needed for header auth |
 | Browser UI, if any     | a separate filter chain for UI paths with CSRF on                                                 |
 | Shared sessions        | a store with native TTL (Redis) instead of the business database: no cleanup cron, separate failure domain |
 | Keep JDBC sessions     | a separate pool or database, and cleanup on one instance only                                     |
+
+</details>
 
 <a id="qa-create-order-design"></a>
 
@@ -489,12 +569,18 @@ and each instance has its own Caffeine cache.
   application-generated UUIDv7 if ids must exist before the insert (for example, to put them in events).
 - ***User check — what `UserClient` must distinguish*** (today 404, 401, 5xx and timeout all look the same):
 
+<img src="images/tables/README/user-service-answer-order-api-should.webp" width="700" alt="Table: user-service answer, Order API should (200, 404, 401/403, 5xx / timeout / open breaker)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | `user-service` answer | Order API should                                  |
 |-----------------------|---------------------------------------------------|
 | 200                   | accept → `201 Created` + `Location`                |
 | 404                   | `422` "unknown user" (a client error, don't retry) |
 | 401/403               | `500` + alert: our credentials broke, not the client's fault |
 | 5xx / timeout / open breaker | `503 + Retry-After`, ***or*** accept as `PENDING` and validate asynchronously |
+
+</details>
 
 - ***Sync vs async validation*** — sync means order availability can never be higher than `user-service`
   availability (and the slow-dependency cascade from root
@@ -558,12 +644,19 @@ spring:
   fire now (catch up) or skip. For billing, catch up. The idempotent run makes that safe.
 - ***Alternatives***:
 
+<img src="images/tables/README/alternatives.webp" width="700" alt="Table: Alternatives (Quartz clustered JDBC (above), ShedLock on @Scheduled, Kubernetes CronJob (concurrencyPolicy: Forbid), Leader election (one node runs everything))">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Alternatives -->
 | Option                                  | Good for                         | Watch out                                                                  |
 |-----------------------------------------|----------------------------------|----------------------------------------------------------------------------|
 | Quartz clustered JDBC (above)           | jobs that are already Quartz, misfire policies, SBA Quartz view | more tables, row-lock contention with many triggers                         |
 | ShedLock on `@Scheduled`                | simple "only one node" locking   | if a run outlasts `lockAtMostFor`, a second node starts: overlap            |
 | Kubernetes `CronJob` (`concurrencyPolicy: Forbid`) | jobs separate from the service | still at least once; pod start latency; a separate deployable               |
 | Leader election (one node runs everything) | many small jobs               | failover delay, and one node does all the work                             |
+
+</details>
 
 - ***Don't "fix" `OrderCacheRefresher` the same way*** — it fills a ***per-instance*** Caffeine cache, so it has to run
   on every instance. Cluster-locking it would leave two caches cold.

@@ -29,10 +29,17 @@ What all services share (registry, passwords, certificates, build) is in the [ro
 
 ## <span style="color:hsl(288,80%,58%)">1. 🧩 <a name="h-01-overview-and-rest-api"><img src="images/icons/heading/README/01-overview-and-rest-api.svg" height="36" align="middle" alt="Overview and REST API"></a></span>
 
+<img src="images/tables/README/overview-and-rest-api.webp" width="700" alt="Table: Overview and REST API (GET /api/users, GET /api/users/{id})">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Overview and REST API -->
 | Request                | Returns                                                                                              |
 |------------------------|------------------------------------------------------------------------------------------------------|
 | `GET /api/users`       | all users                                                                                            |
 | `GET /api/users/{id}`  | one user; `404` if the id is unknown, `400` if it isn't a number                                     |
+
+</details>
 
 Both need the login. Errors come back as `application/problem+json`, written by
 [`ApiExceptionHandler`](src/main/java/com/learning/discovery/user/controller/ApiExceptionHandler.java). The API can be
@@ -51,6 +58,11 @@ public record User(@Id Long id, String name, String email) {}
 
 There is no way to add or change a user. Flyway inserts these five:
 
+<img src="images/tables/README/there-is-no-way-to-add-or-change-a-user-flyway-ins.webp" width="700" alt="Table: The five users that Flyway inserts (1, 2, 3, 4, 5)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: The five users that Flyway inserts -->
 | id | name  | email             |
 |----|-------|-------------------|
 | 1  | Alice | alice@example.com |
@@ -59,7 +71,13 @@ There is no way to add or change a user. Flyway inserts these five:
 | 4  | Dave  | dave@example.com  |
 | 5  | Erin  | erin@example.com  |
 
+</details>
+
 <details><summary>Dependencies (as of 2026)</summary>
+
+<img src="images/tables/README/for-dependency-in-pom-xml.webp" width="700" alt="Table: For, Dependency in pom.xml (web, registry, database, login, operations, tests)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
 
 | For             | Dependency in [pom.xml](pom.xml)                                                                                       |
 |-----------------|--------------------------------------------------------------------------------------------------------------------------|
@@ -69,6 +87,8 @@ There is no way to add or change a user. Flyway inserts these five:
 | login           | `spring-boot-starter-security`                                                                                           |
 | operations      | `spring-boot-starter-actuator`, `spring-boot-starter-quartz`, `spring-boot-starter-opentelemetry`, `jolokia-support-springboot` |
 | tests           | `spring-boot-starter-webmvc-test`, `spring-boot-starter-security-test`, `spring-boot-testcontainers`, `testcontainers-postgresql` |
+
+</details>
 
 Spring Boot 4.1.2 and Spring Cloud 2025.1.4; all versions [come from the parent](../README.md#parent--bom-chain).
 
@@ -95,8 +115,8 @@ curl -u admin:admin https://localhost:8082/api/orders/101/with-user    # through
 
 ### The database starts by itself
 
-At startup, `spring-boot-docker-compose` runs [docker-compose.yaml](docker-compose.yaml) and connects to the Postgres
-in it, on host port 5434. Flyway then creates the table and inserts the rows above
+At startup, `spring-boot-docker-compose` runs [docker-compose.yml](../docker-compose.yml) and connects to the Postgres
+in it, on `localhost:5432` (schema `user_service`). Flyway then creates the table and inserts the rows above
 ([migrations](src/main/resources/db/migration/)). With `java -jar`, start the container yourself; the
 [order-service README](../order-service/README.md#run) explains the details, which are the same here.
 
@@ -163,11 +183,18 @@ http
     .build();
 ```
 
+<img src="images/tables/README/security.webp" width="700" alt="Table: Security (/actuator/health/**, /actuator/info, /swagger-ui.html, /swagger-ui/, /v3/api-docs/, /error)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Security -->
 | Public path                                        | Why                                                                                    |
 |----------------------------------------------------|----------------------------------------------------------------------------------------|
 | `/actuator/health/**`, `/actuator/info`            | probes have no password                                                                |
 | `/swagger-ui.html`, `/swagger-ui/**`, `/v3/api-docs/**` | the API can be read without a login; trying it still needs one                    |
 | `/error`                                           | otherwise a caller would get `401` instead of the real error                           |
+
+</details>
 
 There is no login page and no session. CSRF protection is off for the API and actuator, because their callers are
 programs that send the password themselves and have no CSRF token.
@@ -202,6 +229,11 @@ mvn -pl user-service verify      # needs Docker for the integration test, but no
 **[`UserControllerTest`](src/test/java/com/learning/discovery/user/controller/UserControllerTest.java)** starts only
 the web layer, with the real security rules and a mocked `UserService`:
 
+<img src="images/tables/README/tests.webp" width="700" alt="Table: Tests (getUsersReturnsSeedList, getUserByIdReturnsMatch, getUserByUnknownIdReturns404ProblemDetail, nonNumericIdReturns400ProblemDetail, getUsersWithoutCredentialsReturns401)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Tests -->
 | Test                                   | Checks                                            |
 |----------------------------------------|---------------------------------------------------|
 | `getUsersReturnsSeedList`              | `GET /api/users` → 200, 3 items, first is `Alice` |
@@ -210,11 +242,17 @@ the web layer, with the real security rules and a mocked `UserService`:
 | `nonNumericIdReturns400ProblemDetail`  | `GET /api/users/abc` → 400 `application/problem+json` |
 | `getUsersWithoutCredentialsReturns401` | `@WithAnonymousUser` → 401                        |
 
+</details>
+
 **[`ClientCertificateSubjectFilterTests`](src/test/java/com/learning/discovery/user/config/ClientCertificateSubjectFilterTests.java)**
 check who may call: an allowed certificate, a wrong one, and none.
 
 **[`UserServiceApplicationIT`](src/test/java/com/learning/discovery/user/UserServiceApplicationIT.java)** starts the
 whole service with a throwaway Postgres from Testcontainers:
+
+<img src="images/tables/README/test-checks.webp" width="860" alt="Table: Test, Checks (fullStackReturnsFlywaySeededUsersOverHttp, unknownUserReturns404, readinessIncludesDb, healthEndpointReportsUp, sbaEndpointsAreExposed, apiWithoutCredentialsReturns401, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
 
 | Test                                           | Checks                                                                                                      |
 |------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
@@ -227,6 +265,8 @@ whole service with a throwaway Postgres from Testcontainers:
 | `sensitiveActuatorEndpointRequiresCredentials` | anonymous `/actuator/quartz` → 401; authed `/actuator/quartz/jobs/demo/heartbeatJob` → `name: heartbeatJob` |
 | `openApiSpecIsPublicAndDeclaresBasicAuth`      | anonymous `/v3/api-docs` → `basicAuth` scheme, server URL `/`, documented 404 on `/api/users/{id}`          |
 | `swaggerUiIsPublic`                            | anonymous `/swagger-ui.html` → 2xx (redirect followed)                                                      |
+
+</details>
 
 <a id="gotchas"></a>
 
@@ -270,12 +310,19 @@ configuration for each side.
   `UserClient.fetchUser` turns every failed call into "no user" and leaves only a warning in its log. Jackson fills
   missing properties with `null`, and that doesn't even log anything.
 
+<img src="images/tables/README/q-a.webp" width="700" alt="Table: Q&amp;A (Add phone, Rename name → fullName, Retype id Long → UUID string, Move or remove /api/users/{id})">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Q&A -->
 | Change in `User` (this service)        | Effect in `order-service`                                                                                         |
 |----------------------------------------|-------------------------------------------------------------------------------------------------------------------|
 | Add `phone`                            | usually harmless: unknown properties are ignored, as long as the mapper doesn't fail on them (see below)          |
 | Rename `name` → `fullName`             | ***silent data loss***: `UserSummary.name` is `null`, response still 200                                           |
 | Retype `id` `Long` → UUID string       | deserialisation fails → a `RestClientException` subtype → caught → `user: null`, so it looks like an outage      |
 | Move or remove `/api/users/{id}`       | 404 → `HttpClientErrorException` → caught → `user: null`                                                           |
+
+</details>
 
 - ***Which mapper decides?*** `UserClient` uses a plain `RestClient.builder()` from `order-service`'s
   `LoadBalancerConfig`, ***not*** Boot's auto-configured builder. So `spring.jackson.*` settings don't apply to it;
@@ -324,12 +371,19 @@ ProblemDetail duplicate(DuplicateKeyException ex) {
   implement `Persistable`.
 - ***What to return***:
 
+<img src="images/tables/README/what-to-return.webp" width="700" alt="Table: What to return (Created, Invalid email format, Duplicate, admin/internal API, Duplicate, public sign-up)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: What to return -->
 | Case                              | Response                                                                  |
 |-----------------------------------|---------------------------------------------------------------------------|
 | Created                           | `201` + `Location: /api/users/{id}`                                        |
 | Invalid email format              | `400` (validation)                                                        |
 | Duplicate, admin/internal API     | `409` ProblemDetail                                                       |
 | Duplicate, ***public sign-up***   | the same `202 "check your inbox"` as a fresh sign-up, plus an email to the owner. A `409` here tells anyone which emails are registered (account enumeration) |
+
+</details>
 
 - ***Retries*** — a client retrying after a timeout gets `409` for its own successful create. Accept an
   `Idempotency-Key` ([order-service Q5](../order-service/README.md#qa-create-order-design)), or return `200` with the
@@ -394,11 +448,17 @@ availability and geography, not throughput.*** If you add them, route read-only 
 - ***Read-your-writes*** — replicas lag (milliseconds normally, seconds or more under load). A user updates their
   email, and the next GET returns the old one:
 
+<img src="images/tables/README/strategy-cost.webp" width="700" alt="Table: Strategy, Cost (&quot;Own profile&quot; reads always go to the primary, Stick to the primary for N seconds after this user writes (flag in the token/session/cache), Wait until the replica has replayed the write's WAL …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
 | Strategy                                         | Cost                                                    |
 |--------------------------------------------------|---------------------------------------------------------|
 | "Own profile" reads always go to the primary     | simple; most reads still go to the replica              |
 | Stick to the primary for N seconds after this user writes (flag in the token/session/cache) | needs shared state across instances |
 | Wait until the replica has replayed the write's WAL position (compare LSNs) | exact, but complex and adds latency    |
+
+</details>
 
 - ***Failover*** — the primary dies and a replica is promoted (by your HA tooling or the managed service). pgjdbc
   accepts several hosts and `targetServerType=primary` (or `preferSecondary` for the read pool), so connections find
@@ -408,7 +468,7 @@ availability and geography, not throughput.*** If you add them, route read-only 
     takes every instance out of rotation, even though the primary could serve reads. Same lesson as
     [order-service Q3](../order-service/README.md#qa-postgres-outage-readiness).
   - ***Flyway*** must run against the primary only. Give it its own datasource or URL.
-  - ***docker-compose*** starts a single Postgres (`postgres:18` on 5434). Testing lag needs a real replica (a
+  - ***docker-compose*** starts a single Postgres (`postgres:18` on 5432). Testing lag needs a real replica (a
     streaming-replication container pair), or the read-your-writes bug only appears in production.
 - ***Monitor*** — replica lag (seconds and bytes), share of reads on the replica, pool wait time per target, and
   stale-read complaints after profile updates.
@@ -425,6 +485,11 @@ are legally required to keep (e.g. invoices) are an exception.
 
 - ***Map the personal data first*** (this repo):
 
+<img src="images/tables/README/map-the-personal-data-first-this-repo.webp" width="700" alt="Table: Map the personal data first (this repo) (users (this service's Postgres), orders.user_id (order-service), /with-user responses, logs/user-service.log, Zipkin traces, httpexchanges, Heap dumps, Postgres backups)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Map the personal data first (this repo) -->
 | Where                                        | What                                     | Action                                                                 |
 |----------------------------------------------|------------------------------------------|------------------------------------------------------------------------|
 | `users` (this service's Postgres)            | name, email                              | delete, or anonymise (`email = 'erased-<id>@invalid'`, which keeps the `UNIQUE` constraint happy) |
@@ -432,6 +497,8 @@ are legally required to keep (e.g. invoices) are an exception.
 | `/with-user` responses                       | name + email, assembled on each call     | nothing stored; after erasure `user-service` returns 404, so `user: null` |
 | `logs/user-service.log`, Zipkin traces, `httpexchanges` | ids in URLs; PII only if someone logs it | keep PII out of logs (log ids, not emails); rely on retention limits (Zipkin here is in-memory) |
 | Heap dumps, Postgres backups                 | everything                               | can't be edited: retention window + an erasure ledger, or crypto-shredding |
+
+</details>
 
 - ***Flow***:
 
